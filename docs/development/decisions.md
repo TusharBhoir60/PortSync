@@ -1,0 +1,82 @@
+# Architecture decisions and open questions
+
+Decisions distinguish source commitments from owner constraints. Assumed details remain changeable only through an explicit, recorded decision.
+
+## Recorded decisions
+
+| ID | Decision | Basis |
+|---|---|---|
+| D-01 | Unit of work is one container move job. | Source decision D1; marked assumption. |
+| D-02 | Use a modular monolith with one API process and one worker process. | Source architecture, simplicity. Solver/simulation process-pool boundary still needs concrete implementation choice. |
+| D-03 | EDF provides an initial plan/hint and fallback; CP-SAT improves it. | Source decision; owner requires deterministic OR-Tools CP-SAT for scheduling. |
+| D-04 | PostgreSQL is authoritative; active reservation overlap is blocked in the database. | Owner constraint and source decision. |
+| D-05 | Operator approval precedes live reservation changes and gate actions. | Source safety/product rule. |
+| D-06 | Missing or stale required equipment data blocks new assignments. | Source safety decision; 10-second freshness remains assumed. |
+| D-07 | Browser uses REST/WebSocket and never connects to MQTT. | Source decision. |
+| D-08 | PostgreSQL task table and command outbox avoid a separate durable queue service. | Source decision. Redis remains non-authoritative. |
+| D-09 | SVG twin is adequate for the MVP's small resource count. | Source decision. |
+| D-10 | Hardware, LoRa, external integrations and Groq were deferred in source MVP. | Source decision; owner now permits Groq as optional only, with no scheduling control. |
+| D-11 | What-if runs use SimPy on copied input; no live DB write or MQTT publishing capability. | Source module specification and owner constraint. |
+| D-12 | Solver scope stays 4 berths, 4 cranes and 16 trucks. | Explicit owner constraint. |
+| D-13 | Operational target remains 5–7 minutes; source PRD's formal KPI is at most 7 minutes from ready-for-pickup to set-down. | Explicit owner constraint plus source PRD; lower threshold semantics unresolved. |
+
+## Assumptions currently recorded by source
+
+| Setting | Current source value | Decision needed |
+|---|---:|---|
+| Planning window | 32 jobs | Confirm load/window behavior. |
+| CP-SAT search | 100 ms | Confirm exact deterministic parameters and interpretation (wall time vs deterministic time). |
+| End-to-end planning | p95 ≤500 ms | Confirm test machine and measured endpoint boundary. |
+| Simulation | <2 s | Confirm workload and timer boundary. |
+| Telemetry | 44 messages/s sustained | Confirm burst size, duration and message mix. |
+| Objective weights | T 0.45, I 0.30, F 0.25; unassigned penalty 2 | Confirm values, units, normalization and priority. |
+| Cycle scale | 14 minutes | Review mismatch with 5–7 minute target. |
+| Health | Reject new crane work below 60%; return at 65% with confirmation | Define confirmation actor and hysteresis transitions. |
+| Fuel | Minimum 20% | Define behavior during existing assignment and reserve margin. |
+| Stale sensor | 10 seconds | Define which metrics are required for each resource and clock handling. |
+| Future timestamp | Reject >5 seconds ahead | Confirm source clock tolerance. |
+| Command expiry | 30 seconds | Confirm command-specific policy and retry. |
+| Gate safe state | Closed | Requires safety owner confirmation. |
+| Retention | Raw telemetry 7 days; summaries longer; events for pilot | Choose summary retention and applicable privacy rules. |
+| Tools | SQLAlchemy, Alembic, pytest/Vitest/Playwright, Docker Compose | Confirm on scaffold; exact versions to pin. |
+
+## Open decisions requiring input
+
+### Product and operations
+
+1. What does GOES mean? What are RFID capacity and shift-block labels in the source blueprint?
+2. Does the 5–7-minute target mean an acceptable interval, a ≤7-minute service level with a 5-minute aspiration, or another definition? Is under-5-minute performance acceptable?
+3. Which events define container-ready-for-pickup and set-down, and how is the timestamp captured?
+4. What are berth visit duration/overrun rules, vessel compatibility, crane/berth compatibility, size/weight limits and destination capacity?
+5. What are handling/travel/return times and whether they are fixed, resource-specific or distributions?
+6. Which role can confirm crane return to service and decide recovery of active work?
+
+### Planning and simulation
+
+7. What is the planning horizon and idle-share denominator? Define “available time” and “idle” around shifts, maintenance and reservations.
+8. Are objective weights and 14-minute scale correct? Does lexicographic minimizing of unassigned jobs precede `J` (as source says)?
+9. Which exact CP-SAT determinism settings and status are acceptable at timeout? Source recommends one worker for repeatable tests; production config needs decision.
+10. What distributions/seed interfaces define simulation inputs? Which KPIs are meaningful when no jobs/resources are assigned?
+11. Is the target <2 seconds for one simulation case, baseline plus disruption, or whole request-to-persisted-result?
+
+### Data, security, integrations
+
+12. What authentication/session strategy, password policy, user lifecycle and role-to-resource ownership map apply?
+13. What telemetry readings are required per assignment, and how are real device IDs bound/revoked?
+14. What exact PostgreSQL version/extensions, Redis topology/TTL policy and deployment environment apply?
+15. What is the complete command outbox retry/lease and acknowledgement timeout policy?
+16. What gate safe state, hardware interlocks and manual override behavior are approved by safety owner?
+17. What data may optional Groq receive, what advisory use case is wanted, and how is output kept outside scheduling control? No Groq feature is currently required.
+18. What are team, schedule, owners, budget, backup RPO/RTO and pilot acceptance authority?
+
+## Conflicts and incomplete specifications
+
+- Expected `docs/source/` materials are absent; consolidated source files reside under `portsync/`. A presentation and project summary were not found.
+- 5–7 minute owner target vs source PRD's only explicit pass threshold (≤7 minutes); lower bound and under-5 behavior are undefined.
+- 14-minute objective normalization is unexplained relative to job cycle target.
+- “One worker process” and long-task process-pool isolation both appear in architecture, without final runtime topology.
+- The API route list lacks full wire schemas; roles and many state transitions lack complete matrix.
+- SQL baseline calls `gen_random_uuid()` without declaring extension/version and has no alert/device registry tables.
+- Hardware bill of materials and measurement calibration are incomplete; named prototype parts do not establish production suitability.
+- Performance targets mix assumptions and blueprint figures; no benchmark machine/load profile is set.
+

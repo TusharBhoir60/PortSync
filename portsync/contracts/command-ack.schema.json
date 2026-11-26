@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "PortSync gate acknowledgement v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["command_id", "target_id", "result", "ts"],
+  "properties": {
+    "command_id": { "type": "string", "format": "uuid" },
+    "target_id": { "type": "string", "minLength": 1 },
+    "result": { "enum": ["DONE", "REJECTED_EXPIRED", "FAILED"] },
+    "gate_state": { "enum": ["OPEN", "CLOSED", "UNKNOWN"] },
+    "ts": { "type": "string", "format": "date-time" }
+  }
+}

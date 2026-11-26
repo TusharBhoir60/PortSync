@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "PortSync gate command v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["command_id", "target_id", "action", "issued_at", "expires_at"],
+  "properties": {
+    "command_id": { "type": "string", "format": "uuid" },
+    "target_id": { "type": "string", "minLength": 1 },
+    "action": { "enum": ["OPEN", "CLOSE"] },
+    "issued_at": { "type": "string", "format": "date-time" },
+    "expires_at": { "type": "string", "format": "date-time" }
+  }
+}
