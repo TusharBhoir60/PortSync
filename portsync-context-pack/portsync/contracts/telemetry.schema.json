@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "PortSync telemetry v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["device_id", "resource_id", "seq", "ts", "metric", "value", "unit", "source"],
+  "properties": {
+    "device_id": { "type": "string", "minLength": 1 },
+    "resource_id": { "type": "string", "minLength": 1 },
+    "seq": { "type": "integer", "minimum": 0 },
+    "ts": { "type": "string", "format": "date-time" },
+    "metric": { "enum": ["vibration", "temperature", "current", "fuel", "location", "rfid"] },
+    "value": true,
+    "unit": { "type": "string" },
+    "source": { "enum": ["real", "synthetic"] }
+  },
+  "allOf": [
+    { "if": { "properties": { "metric": { "const": "vibration" } } },
+      "then": { "properties": { "value": { "type": "number", "minimum": 0 }, "unit": { "const": "mm/s" } } } },
+    { "if": { "properties": { "metric": { "const": "temperature" } } },
+      "then": { "properties": { "value": { "type": "number" }, "unit": { "const": "degC" } } } },
+    { "if": { "properties": { "metric": { "const": "current" } } },
+      "then": { "properties": { "value": { "type": "number" }, "unit": { "const": "A" } } } },
+    { "if": { "properties": { "metric": { "const": "fuel" } } },
+      "then": { "properties": { "value": { "type": "number", "minimum": 0, "maximum": 100 }, "unit": { "const": "percent" } } } },
+    { "if": { "properties": { "metric": { "const": "location" } } },
+      "then": { "properties": { "unit": { "const": "wgs84" }, "value": {
+        "type": "object", "additionalProperties": false, "required": ["lat", "lon"],
+        "properties": {
+          "lat": { "type": "number", "minimum": -90, "maximum": 90 },
+          "lon": { "type": "number", "minimum": -180, "maximum": 180 }
+        } } } } },
+    { "if": { "properties": { "metric": { "const": "rfid" } } },
+      "then": { "properties": { "value": { "type": "string", "minLength": 1 }, "unit": { "const": "tag" } } } }
+  ]
+}
