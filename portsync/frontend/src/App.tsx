@@ -1,0 +1,45 @@
+import { Route, Routes } from 'react-router-dom'
+import { AppLayout } from './components/AppLayout'
+import { ApiStatus } from './components/ApiStatus'
+
+function HomePage() {
+  return (
+    <section className="space-y-6">
+      <div>
+        <p className="text-sm font-semibold uppercase tracking-[0.2em] text-cyan-300">Project foundation</p>
+        <h2 className="mt-3 text-3xl font-semibold tracking-tight text-white">Port operations, connected.</h2>
+        <p className="mt-3 max-w-2xl text-slate-300">
+          The application shell is ready. Operational records, planning, simulation, and the digital twin will be added in later milestones.
+        </p>
+      </div>
+      <ApiStatus />
+    </section>
+  )
+}
+
+function SystemPage() {
+  return (
+    <section className="space-y-4">
+      <p className="text-sm font-semibold uppercase tracking-[0.2em] text-cyan-300">System</p>
+      <h2 className="text-3xl font-semibold text-white">Foundation services</h2>
+      <p className="max-w-2xl text-slate-300">Live dependency state is read from the backend readiness endpoint.</p>
+      <ApiStatus />
+    </section>
+  )
+}
+
+function NotFoundPage() {
+  return <h2 className="text-2xl font-semibold text-white">Page not found</h2>
+}
+
+export default function App() {
+  return (
+    <Routes>
+      <Route element={<AppLayout />}>
+        <Route index element={<HomePage />} />
+        <Route path="system" element={<SystemPage />} />
+        <Route path="*" element={<NotFoundPage />} />
+      </Route>
+    </Routes>
+  )
+}
