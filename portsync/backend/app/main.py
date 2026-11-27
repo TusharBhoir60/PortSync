@@ -1,8 +1,30 @@
 from fastapi import FastAPI
 
+from app.api.auth import router as auth_router
+from app.api.containers import router as containers_router
+from app.api.dispatches import router as dispatches_router
+from app.api.errors import install_error_handlers
+from app.api.events import router as events_router
 from app.api.health import router as health_router
+from app.api.jobs import router as jobs_router
+from app.api.resources import router as resources_router
+from app.api.users import router as users_router
+from app.api.vessels import router as vessels_router
+from app.api.visits import router as visits_router
+from app.api.yard import router as yard_router
 from app.core.config import get_settings
 
 settings = get_settings()
 app = FastAPI(title=settings.app_name, version="0.1.0")
+install_error_handlers(app)
 app.include_router(health_router, prefix="/api")
+app.include_router(auth_router, prefix="/api")
+app.include_router(users_router, prefix="/api")
+app.include_router(resources_router, prefix="/api")
+app.include_router(vessels_router, prefix="/api")
+app.include_router(visits_router, prefix="/api")
+app.include_router(containers_router, prefix="/api")
+app.include_router(yard_router, prefix="/api")
+app.include_router(jobs_router, prefix="/api")
+app.include_router(dispatches_router, prefix="/api")
+app.include_router(events_router, prefix="/api")

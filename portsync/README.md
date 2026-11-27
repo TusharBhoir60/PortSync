@@ -1,6 +1,6 @@
 # PortSync
 
-PortSync is a port resource platform for planning container moves across berths, cranes, trucks, yard and dispatch. This repository is at **Milestone 1: Project Foundation**. The current application contains an infrastructure-aware health API and a reusable frontend shell; business workflows are not implemented yet.
+PortSync is a port resource platform for planning container moves across berths, cranes, trucks, yard and dispatch. The repository now includes Milestone 1 and **Milestone 2: Database and Core Backend**: PostgreSQL entities/migrations, authenticated resource APIs, operational event history and repeatable synthetic seed data. Scheduling and other business engines are not implemented.
 
 ## Monorepo
 
@@ -39,11 +39,25 @@ The first start builds the API and frontend images and downloads the pinned infr
 - Redis: `localhost:16379`
 - Mosquitto: `localhost:11883`
 
-Apply the empty foundation migration (it creates no business tables):
+Apply all database migrations:
 
 ```bash
 docker compose exec backend alembic upgrade head
 ```
+
+Create the first administrator interactively (password is entered without echo):
+
+```bash
+docker compose exec backend python -m app.create_admin --name 'Port Admin' --email admin@example.test
+```
+
+Load the repeatable synthetic sample records:
+
+```bash
+docker compose exec backend python -m app.seed
+```
+
+The seed command creates 4 berths, 4 cranes, 16 trucks, 2 rail bays, one gate, sample vessels and visits, containers, and yard slots. Each inserted synthetic row has a `SYNTHETIC_SEED` event with `details.source = "synthetic"` and seed-set name `milestone2-foundation`.
 
 Run the automated tests:
 
@@ -60,6 +74,8 @@ curl --fail http://localhost:15173/api/health/ready
 ```
 
 Successful readiness returns `200` and `status: ok` for PostgreSQL, Redis and MQTT. If a dependency is down, readiness returns `503` and marks it `unavailable`; `/api/health/live` only indicates that the API process responds.
+
+Operational resource routes require a bearer token from `POST /api/auth/login`. Resource writes require the `ADMIN` role; updates and deletes require an `If-Match` header containing the version from the resource ETag. `GET /api/resources` supports `page`, `page_size`, `type`, `status` and `search` filters. `GET /api/events` provides filtered, paginated history. `DELETE /api/resources/{id}` returns `409` while database rows reference that resource.
 
 Stop services while retaining database contents:
 
@@ -102,4 +118,4 @@ Copy `.env.example` to `.env`; do not commit `.env`. The Compose ports bind to `
 
 ## Milestone boundary
 
-This foundation does not implement records, roles/authentication, planning, CP-SAT, simulation, telemetry ingestion, commands, or the digital twin. The SQLAlchemy metadata root and Alembic baseline intentionally create no domain schema. PostgreSQL remains the future system of record; Redis is not used as one.
+This milestone does not implement allocation/planning, CP-SAT, SimPy execution, telemetry ingestion, gate command publishing, or the digital twin. User authentication and roles exist, but the role-to-resource ownership mapping and business workflow engine remain incomplete. PostgreSQL is the source of truth; Redis is not used as one.

@@ -50,6 +50,7 @@ services:
     environment:
       APP_ENV: ${APP_ENV:-development}
       AUTH_SECRET: ${AUTH_SECRET:-replace-with-a-random-local-secret}
+      ACCESS_TOKEN_TTL_SECONDS: ${ACCESS_TOKEN_TTL_SECONDS:-3600}
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-portsync}:${POSTGRES_PASSWORD:-portsync-local}@postgres:5432/${POSTGRES_DB:-portsync}
       REDIS_URL: redis://redis:6379/0
       MQTT_HOST: mosquitto

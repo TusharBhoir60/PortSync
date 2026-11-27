@@ -2,7 +2,7 @@
 
 ## Current status
 
-**Milestone 1: Project Foundation implemented and verified.** The application remains a foundation shell; no PortSync business modules have been implemented.
+**Milestone 2: Database and Core Backend complete.** All 16 baseline database entities, authenticated CRUD for shared resources and the remaining operational records, synthetic seed data and integration tests are implemented. Alembic remains at `0002_core_entities`; `alembic check` reports no drift. The complete backend suite passes against PostgreSQL. Optimization remains out of scope.
 
 ## Completed
 
@@ -13,15 +13,35 @@
 - Added Compose services for PostgreSQL, Redis, Mosquitto, backend and frontend. Host bindings are loopback-only and ports configurable.
 - Added `.env.example`, local startup documentation and backend/frontend automated tests.
 - Ran the stack in Docker Compose. PostgreSQL, Redis, Mosquitto and backend reported healthy; readiness returned all three dependency checks as `ok`, both directly and through the frontend API proxy.
-- Applied `alembic upgrade head`. Foundation migration intentionally creates no business tables.
-- Backend tests: 3 passed in the container. Frontend tests: 2 passed. Frontend TypeScript production build passed.
+- Applied `alembic upgrade head`; `alembic check` reports no new operations. Migration `0002_core_entities` creates all 16 baseline entity tables and PostgreSQL constraints.
+- Backend tests: 23 passed in the container against PostgreSQL. Frontend tests: 2 passed in Milestone 1. Frontend TypeScript production build passed in Milestone 1.
 - Audited frontend dependencies and updated Vite, React Router and Vitest to resolve the reported advisories. Final npm audit found 0 vulnerabilities.
+
+## Milestone 2 operational API completion
+
+- Added SQLAlchemy mappings for all 16 baseline entities, relationships, constraints and indexes.
+- Added migration `0002_core_entities` after the already-applied foundation revision, preserving the canonical reservation exclusion constraint.
+- Added expiring signed bearer authentication, password hashing, ADMIN user management, resource CRUD, pagination/filtering, optimistic version checks and operational event history.
+- Added repeatable synthetic seed data with per-record `SYNTHETIC_SEED` event markers; verified 4 berths, 4 cranes, 16 trucks, 2 rail bays, 1 gate, 3 vessels/visits, 4 containers and 4 yard slots (41 marked events).
+- Added API/database tests for resource CRUD, access control, duplicate IDs, active reservation overlap and one-open-job integrity.
+- Verified backend readiness against running PostgreSQL, Redis and Mosquitto: all reported `ok`.
+- Added authenticated CRUD, list filters and pagination for vessels, visits, containers, yard slots, jobs and dispatches, with role checks following the source's proposed role table.
+- Added row-locked yard occupancy accounting, foreign-key checks, soft-cancel behavior for records with status fields, optimistic version checks where the baseline has `version`, and append-only operation events.
+- Added PostgreSQL API tests for role denial, foreign-key errors, filters/pagination, stale versions, invalid state changes, duplicate/full slot occupancy, rail bay typing and event persistence.
+- Full backend test run: 23 passed. Final `alembic check`: no new operations; no migration was needed.
+
+## Milestone 2 remaining decisions
+
+- The baseline `jobs` entity has no direct resource ID. Job-resource assignment remains represented by plans/reservations and has no CRUD endpoint in this milestone.
+- Full visit, job, container and dispatch state transition graphs remain unspecified; updates currently permit only the documented cancellation operations for visits/jobs/pending dispatches and reject other status progression with `409`.
+- Dispatch destinations are free text in the baseline. The API validates a supplied rail bay's existence and type, while whether RAIL requires a bay and valid destination values remain unresolved.
+- Yard occupancy counters are validated and updated atomically by these APIs. Reconciliation policy for pre-existing counter drift or writes outside the API remains unresolved; inconsistent counters produce `409`.
+- No plan, approval, command, telemetry ingest, simulation, optimizer, or hardware workflow is implemented.
 
 ## Deferred to later milestones
 
-- Authentication, role enforcement, event logging, domain records and the source SQL schema are not part of this foundation milestone.
 - No planning, OR-Tools, simulation, telemetry ingestion, command publishing, digital twin, or hardware code was added.
-- PostgreSQL remains intended as the future system of record; Redis is not used as an authoritative store.
+- PostgreSQL is the source of truth; Redis is not used as an authoritative store.
 
 ## Current local run state
 

@@ -68,6 +68,11 @@ Decisions distinguish source commitments from owner constraints. Assumed details
 16. What gate safe state, hardware interlocks and manual override behavior are approved by safety owner?
 17. What data may optional Groq receive, what advisory use case is wanted, and how is output kept outside scheduling control? No Groq feature is currently required.
 18. What are team, schedule, owners, budget, backup RPO/RTO and pilot acceptance authority?
+19. Confirm the proposed role-to-record write matrix for vessels, visits, containers, clearance, yard, jobs and dispatch.
+20. Define complete visit, container, job and dispatch state transition graphs, including which nonterminal records can be cancelled and how completion timestamps are set.
+21. Define how jobs reference assigned resources. The current `jobs` table has only a container reference; resource usage is represented through plans/reservations, and no assignment API exists in this milestone.
+22. Define the valid dispatch destination registry and whether a RAIL dispatch must specify a bay. The API currently treats destination as non-empty free text and validates a supplied RAIL bay's resource type.
+23. Define yard occupancy as either a maintained counter or a derived count and specify reconciliation/repair behavior for legacy drift or writes outside the API.
 
 ## Conflicts and incomplete specifications
 

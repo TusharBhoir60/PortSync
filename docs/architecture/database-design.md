@@ -53,6 +53,7 @@ The baseline enables `btree_gist` and uses PostgreSQL range exclusion for active
 - `resources.version` changes on booking, status or compatibility changes, not routine readings. Plans store versions for optimistic stale detection.
 - Events are append-only; app role receives no UPDATE/DELETE permissions. State change and corresponding event share a transaction.
 - Yard occupancy changes must be checked under a row lock and remain within slot capacity.
+- The operational API locks yard slots before assigning/moving/removing a container and adjusts `yard_slots.occupied` in the same transaction. Direct database writers must preserve this counter invariant; the baseline has no trigger or constraint relating the counter to container rows.
 - History-bearing records are cancelled rather than deleted. Current assignments are derived from active reservations.
 - Enforce idempotency and uniqueness in PostgreSQL; application checks alone are insufficient.
 
@@ -83,4 +84,12 @@ Redis must not be used to approve plans, arbitrate reservations, keep the only c
 11. Define idempotency key scope, expiry/retention and response replay; task table currently has one global unique key.
 12. Define audit actor for system/worker events, since `actor_id` is nullable.
 13. Define hard deletion/retention/anonymization policy for user and cargo records.
+
+## Milestone 2 operational API enforcement
+
+- Vessel visits reference `vessels`; containers reference existing visits and yard slots; jobs reference existing containers; dispatches reference existing containers and any supplied bay resource. These relationships use the existing foreign keys; no migration was added.
+- Container slot assignment checks and updates the existing occupancy counter under PostgreSQL row locks. A counter below capacity is required for a new assignment; moves decrement the previous slot and increment the next slot atomically.
+- A RAIL dispatch with a non-null bay must reference a resource of type `RAIL_BAY`. The schema permits a null bay and the API does not presume it is mandatory. ROAD bay requirements remain undefined.
+- The jobs table has no direct resource reference. Resource assignments are represented by reservation rows/plans; no job resource assignment endpoint exists in this milestone.
+- The source enumerates states but does not define full transition graphs. The API permits cancellation for visits, jobs and pending dispatches; it rejects other status changes with `409` pending an approved transition contract. Container status progression is likewise rejected on update. Create accepts a valid enumerated initial status. This intentionally leaves state progression unresolved rather than inferring an operational graph.
 
