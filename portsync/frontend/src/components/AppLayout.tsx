@@ -1,4 +1,5 @@
-import { Link, NavLink, Outlet } from 'react-router-dom'
+import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom'
+import { useAuth } from '../auth/AuthContext'
 
 const navigation = [
   { to: '/', label: 'Overview', end: true },
@@ -6,6 +7,14 @@ const navigation = [
 ]
 
 export function AppLayout() {
+  const { logout } = useAuth()
+  const navigate = useNavigate()
+
+  function handleLogout() {
+    logout()
+    navigate('/login', { replace: true })
+  }
+
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100">
       <header className="border-b border-slate-800 bg-slate-950/90">
@@ -17,9 +26,14 @@ export function AppLayout() {
               <span className="block text-xs text-slate-400">Port resource platform</span>
             </span>
           </Link>
-          <span className="rounded-full border border-amber-400/30 bg-amber-400/10 px-3 py-1 text-xs font-medium text-amber-200">
-            Foundation milestone
-          </span>
+          <div className="flex items-center gap-3">
+            <span className="hidden rounded-full border border-amber-400/30 bg-amber-400/10 px-3 py-1 text-xs font-medium text-amber-200 sm:inline-flex">
+              Foundation modules
+            </span>
+            <button type="button" onClick={handleLogout} className="rounded-lg border border-slate-700 px-3 py-2 text-sm font-medium text-slate-200 hover:border-slate-500 hover:bg-slate-900 focus:outline-2 focus:outline-offset-2 focus:outline-cyan-300">
+              Sign out
+            </button>
+          </div>
         </div>
       </header>
       <div className="mx-auto grid max-w-7xl gap-8 px-6 py-8 md:grid-cols-[220px_1fr]">
@@ -38,6 +52,9 @@ export function AppLayout() {
               {label}
             </NavLink>
           ))}
+          <p className="mt-6 rounded-lg border border-slate-800 px-4 py-3 text-xs leading-5 text-slate-500">
+            Operational pages are not available yet. Overview and System are the active foundation pages.
+          </p>
         </nav>
         <main className="min-h-[60vh] rounded-2xl border border-slate-800 bg-slate-900/60 p-6 md:p-9">
           <Outlet />

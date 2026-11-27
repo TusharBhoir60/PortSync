@@ -6,6 +6,8 @@
 
 **Milestone 3, Phase 3.1: Centralized Frontend API Integration Foundation complete.** The shared typed client, auth handling, six operational service modules, request-state hook and tests are implemented. This does not complete Milestone 3.
 
+**Milestone 3, Phase 3.2: Authentication UI and Protected Application Shell complete.** Login, auth state, restored-session validation, protected routes, local logout and frontend tests are implemented. No dashboard or CRUD screens were added.
+
 ## Completed
 
 - Read the contributor guide and relevant architecture, database, API, data-flow, decision and test-plan documents before implementation.
@@ -30,6 +32,15 @@
 - Frontend verification: 31 Vitest tests passed across 5 test files; `npm run build` completed successfully with TypeScript project build and Vite production build.
 - Started Vite and requested `/api/health/ready` through its proxy; the backend returned `status: ok` for PostgreSQL, Redis and MQTT.
 - Token storage trade-off: session-scoped storage supports reloads in a tab but remains accessible to same-origin JavaScript; passwords are never stored. Server-side logout and refresh remain unsupported by the backend contract.
+
+## Milestone 3 — Phase 3.2 authentication UI and protected shell
+
+- Added an accessible `/login` page with email validation, show/hide password, pending/duplicate-submit handling, credential errors and network failure feedback, using the Phase 3.1 auth service.
+- Added `AuthProvider` and `useAuth()` state. Login establishes a session from the actual login response. A stored token is checked against the existing authenticated resource-list endpoint before protected content renders; the frontend never decodes tokens.
+- Added protected routing with return-to-original-location behavior, public login routing and authenticated not-found handling. API `401` events clear frontend auth state; `403` keeps the token and does not sign the user out.
+- Added local-only sign out and marked operational modules unavailable in the shared shell. Existing Overview/System pages, layout and API readiness component remain in place.
+- Confirmed backend contract: login responds with `access_token`, `token_type` and `expires_in`; no current-user, refresh or logout endpoint exists. The frontend cannot display a verified user name or role. Backend role values are present, but role-to-feature mapping remains proposed and unresolved, so navigation is shared for authenticated users.
+- Frontend verification: 41 Vitest tests passed across 6 files; `npm run build` passed. The running frontend served `/login` with HTTP 200, and `/api/health/ready` through the Vite proxy returned HTTP 200 with PostgreSQL, Redis and MQTT all `ok`. `git diff --check` passed.
 
 ## Milestone 2 operational API completion
 
