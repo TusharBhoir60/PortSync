@@ -2,12 +2,12 @@
 
 ## Status
 
-This is an interface inventory and behavioral contract synthesized from the supplied `portsync/docs/API.md` and JSON Schemas. It is not yet a complete OpenAPI specification: most request/response schemas, pagination rules, filters, session mechanics and role matrix are unresolved. Do not invent them in endpoint implementations.
+This is an interface inventory and behavioral contract synthesized from the supplied `portsync/docs/API.md` and JSON Schemas. It is not a complete OpenAPI specification: most business-route request/response schemas, session mechanics and role matrix remain unresolved. The Milestone 2 foundation implements the routes listed in the implementation section below; remaining routes are deferred until their contract details are resolved.
 
 ## General rules
 
 - REST prefix: `/api`. Every endpoint except login requires authentication.
-- Enforce role checks server-side on every write. See the unresolved ownership mapping in the safety/security requirements.
+- Enforce role checks server-side on every write. Operational records currently follow the proposed role matrix from `portsync/docs/modules/safety-security.md`; owner confirmation is unresolved.
 - Error body: `{"code":"...","message":"...","details":{}}`.
 - Status families: `401/403` unauthenticated/forbidden, `404` not found, `409` stale/conflict/invalid state, `422` request validation.
 - Creation of plans, commands and simulations accepts `Idempotency-Key` (source assumption). Scope, retention and replay response behavior need specification.
@@ -19,19 +19,25 @@ This is an interface inventory and behavioral contract synthesized from the supp
 | Method | Path | Purpose | Notes |
 |---|---|---|---|
 | `POST` | `/api/auth/login` | Sign in. | Request/session/refresh/logout semantics unspecified. |
-| `GET`, `POST` | `/api/users` | List/create users. | Admin scope assumed in source. |
+| `GET`, `POST` | `/api/users` | List/create users. | `ADMIN`; list supports pagination/search. |
 | `PATCH` | `/api/users/{id}` | Update user. | Admin scope assumed. |
-| `GET`, `POST` | `/api/visits` | List/register vessel visits. | ETA changes update berth proposal. |
-| `PATCH` | `/api/visits/{id}` | Update visit. | Allowed transitions/fields unresolved. |
+| `GET`, `POST` | `/api/vessels` | List/register vessels. | Port operator write scope. |
+| `GET`, `PATCH`, `DELETE` | `/api/vessels/{id}` | Read/update/delete unused vessel. | Delete returns `409` when visits exist. |
+| `GET`, `POST` | `/api/visits` | List/register vessel visits. | ETA changes update berth proposal in a later planning workflow. |
+| `GET`, `PATCH`, `DELETE` | `/api/visits/{id}` | Read/update/cancel visit. | `DELETE` cancels; requires current `If-Match`. |
 | `GET` | `/api/resources` | List resource state. | Query filters unspecified. |
-| `PATCH` | `/api/resources/{id}` | Update resource/status. | Role and transition validation required. |
-| `GET`, `POST` | `/api/containers` | List/register containers. | Schema unresolved. |
-| `PATCH` | `/api/containers/{id}` | Update container. | History-bearing records are not deleted. |
-| `GET` | `/api/yard` | Read slots and occupancy. | Slot mutation route not listed. |
-| `GET`, `POST` | `/api/jobs` | List/create move jobs. | One open job per container. |
-| `PATCH` | `/api/jobs/{id}` | Update job. | State machine required. |
-| `GET`, `POST` | `/api/dispatches` | List/create dispatch records. | Road/rail, bay and status rules. |
-| `PATCH` | `/api/dispatches/{id}` | Update dispatch. | Clearance requirements unspecified. |
+| `POST` | `/api/resources` | Create berth, crane, truck, rail-bay or gate. | `ADMIN`; duplicate IDs return `409`. |
+| `GET` | `/api/resources/{id}` | Read one resource. | Authenticated; ETag carries the resource version. |
+| `PATCH` | `/api/resources/{id}` | Update resource/status. | `ADMIN`; requires a matching `If-Match` version. |
+| `DELETE` | `/api/resources/{id}` | Delete an unused resource. | `ADMIN`; requires matching `If-Match`; referenced resource returns `409`; deletion event remains. |
+| `GET`, `POST` | `/api/containers` | List/register containers. | Yard operator; registration starts with `PENDING` clearance. |
+| `GET`, `PATCH`, `DELETE` | `/api/containers/{id}` | Read/update/delete an unused container. | Patch requires matching `If-Match`; delete conflicts with job/dispatch references. |
+| `GET`, `POST` | `/api/yard` | List/create yard slots. | Yard operator writes; includes persisted occupancy. |
+| `GET`, `PATCH`, `DELETE` | `/api/yard/{id}` | Read/update/delete yard slot. | Cannot reduce capacity below occupancy or delete an occupied slot. |
+| `GET`, `POST` | `/api/jobs` | List/create move jobs. | Port operator; one open job per container. |
+| `GET`, `PATCH`, `DELETE` | `/api/jobs/{id}` | Read/update/cancel job. | Patch requires matching `If-Match`; delete cancels. |
+| `GET`, `POST` | `/api/dispatches` | List/create dispatch records. | Customs dispatch; rail bay, when supplied for RAIL, must be a `RAIL_BAY`. |
+| `GET`, `PATCH`, `DELETE` | `/api/dispatches/{id}` | Read/update/cancel dispatch. | Delete cancels; status progression remains unresolved. |
 | `POST` | `/api/plans` | Queue planning request. | Return `202` and task ID. |
 | `GET` | `/api/tasks/{id}` | Read task status/result ID. | Task state model in database design. |
 | `GET` | `/api/plans/{id}` | Read plan/explanations. | Include method, status, objective, versions, assignments/reasons. Exact shape TBD. |
@@ -43,7 +49,7 @@ This is an interface inventory and behavioral contract synthesized from the supp
 | `GET` | `/api/simulations/{id}` | Read run and comparison. | Must identify synthetic/simulated data. |
 | `POST` | `/api/simulations/{id}/approve` | Convert scenario into proposed live plan. | Rebuild from current live state; normal approval still required. |
 | `GET` | `/api/kpis` | Read aggregate KPIs. | Time range/sample count/source label required. |
-| `GET` | `/api/events` | Read event history. | Filters/pagination unresolved. |
+| `GET` | `/api/events` | Read event history. | Authenticated; paginated and filterable by entity and event type. |
 | `GET` | `/api/telemetry` | Read telemetry. | Filters/range/pagination unresolved. |
 
 ## WebSocket `/ws`
@@ -81,7 +87,22 @@ Command JSON Schema is `portsync/contracts/command.schema.json`: `command_id` UU
 - Scheduling scope: 4 berths, 4 cranes, 16 trucks. Deterministic OR-Tools CP-SAT with common validator; EDF is hint/fallback.
 - Any endpoint fields supporting optional Groq are not specified. Groq must remain advisory and cannot change schedules, approve, or publish commands.
 
+## Implemented Milestone 2 foundation routes
+
+- `POST /api/auth/login` issues a signed, expiring bearer token. The first administrator is provisioned with `python -m app.create_admin`; there is no default credential.
+- `GET /api/resources` accepts `page` (default 1), `page_size` (default 20, max 100), `type`, `status`, and `search`. Its response includes `items`, `page`, `page_size`, and `total`.
+- Resource writes require `ADMIN`; resource reads require an authenticated active user. Update/delete use `If-Match` with the resource version; detail reads return that version in ETag.
+- `GET /api/events` accepts `page`, `page_size`, `entity_type`, `entity_id`, and `type`. Events have no update/delete endpoint.
+- Operational records use authenticated REST and `Page` responses with `items`, `page`, `page_size`, and `total`; page size is capped at 100. Lists support documented module filters (vessel name/IMO, visit vessel/status, container status/clearance/visit/slot, yard block, job status/container/release time, dispatch status/mode/container/bay).
+- Write role mapping follows the source module's assumed role table: `PORT_OPERATOR` for vessels, visits and jobs; `YARD_OPERATOR` for yard slots and container records; `CUSTOMS_DISPATCH` for dispatch and standalone clearance changes. Resource writes remain `ADMIN` only. Reads require any active authenticated user.
+- Visit, container and job reads return ETags and their updates/cancellations require matching `If-Match`. Vessel, yard-slot and dispatch rows have no version column in the existing schema; their updates use PostgreSQL row locks and do not claim stale-client detection.
+- Vessel visit and job `DELETE` requests cancel their record and append an event. Dispatch `DELETE` cancels it. Vessel, container and yard-slot deletes are physical only when no protected operational references/occupancy exist; audit events remain append-only.
+- Container yard-slot assignment changes lock the involved slots in sorted ID order and update each slot's `occupied` counter in the same PostgreSQL transaction. Capacity is checked before assignment; full slots return `409`.
+- Container and yard-slot writes verify the stored `occupied` count against container references and return `409` if pre-existing data is inconsistent. Customs dispatch changes clearance through a standalone container patch.
+- `RAIL` dispatches validate a supplied `bay_id` as an existing `RAIL_BAY` resource. The schema permits null bay IDs; this API does not assume one is mandatory.
+- Errors follow the shared error envelope for authorization, validation, missing rows and conflicts.
+
 ## Missing contract details
 
-OpenAPI document/version, request/response schemas, auth/session mechanism, role-per-route matrix, CRUD filters/pagination/sorting, conflict details, plan explanation schema, task polling cadence, idempotency behavior, WebSocket reconnection/auth and MQTT identity provisioning must be settled before API implementation.
+OpenAPI document/version, refresh/logout/session lifecycle, confirmation of the source's assumed role matrix, full visit/job/container/dispatch transition graphs, status transitions beyond cancellation, clearance rules, job-to-resource assignment representation, valid destination registry/semantics, whether RAIL requires a bay, and how persisted yard occupancy should be reconciled with existing container rows remain unresolved. Job models contain no direct resource IDs; resource assignments continue to be represented by reservations/plans, whose APIs are outside this milestone. Plan explanation schema, task polling cadence, idempotency behavior, WebSocket reconnection/auth and MQTT identity provisioning are also unresolved.
 
