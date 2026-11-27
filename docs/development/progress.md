@@ -94,6 +94,15 @@
 - Frontend documentation now records the actual yard and container relationship contracts.
 - Frontend verification: all 99 Vitest tests passed across 10 files; `npm run build` passed; `git diff --check` passed. The running app returned HTTP 200 for `/login`, vessel list/detail, visit list/detail, container list/detail, and yard list/detail routes. `/api/health/ready` through the Vite proxy returned HTTP 200 with PostgreSQL, Redis, and MQTT all `ok`. Existing authentication, protected-route, vessel, visit, container, and API readiness tests passed in the complete suite.
 
+## Milestone 3 — Phase 3.8 read-only jobs management
+
+- Added authenticated `/jobs` and `/jobs/:jobId` read-only pages using the existing jobs service. The verified fields are `id`, `container_id`, `origin`, `destination`, `release_at`, `deadline_at`, nullable `ready_at`, nullable `completed_at`, `status`, and `version`. No job type is defined in the response contract.
+- Implemented the supported status, exact container ID, inclusive release-time range filters, URL-backed query state, and 20-item pagination. Backend ordering remains release time then job ID ascending. Local date/time filter inputs are converted to UTC ISO 8601 for the API; displayed timestamps use browser-local time.
+- The verified direct relationship is `container_id`, which links to container detail. The database model relates jobs through reservations to plan/resource records, but the backend has no registered plan or reservation routes and the `JobRead` response omits those relationships; the UI does not show assignments or infer visits/resources.
+- Added loading, empty, retry/error, `404`, `403`, centralized `401`, list-context restoration, and stale-request handling. No job write, cancellation, assignment, scheduling, planning, approval, or status controls were added.
+- Added Vitest coverage for job fields, filters, pagination, date conversion/rendering, details, container linking, error handling, unauthorized behavior, and stale responses.
+- Frontend verification: all 113 Vitest tests passed across 11 files; `npm run build` passed; `git diff --check` passed. The running app returned HTTP 200 for `/login`, vessel list/detail, visit list/detail, container list/detail, yard list/detail, and job list/detail routes. `/api/health/ready` through the Vite proxy returned HTTP 200 with PostgreSQL, Redis, and MQTT all `ok`. Existing authentication, protected-route, vessel, visit, container, yard, and API readiness tests passed in the complete suite.
+
 ## Milestone 2 operational API completion
 
 - Added SQLAlchemy mappings for all 16 baseline entities, relationships, constraints and indexes.

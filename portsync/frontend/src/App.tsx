@@ -6,6 +6,8 @@ import { RequireAuth } from './components/RequireAuth'
 import { LoginPage } from './pages/LoginPage'
 import { ContainerDetailPage } from './pages/ContainerDetailPage'
 import { ContainerListPage } from './pages/ContainerListPage'
+import { JobDetailPage } from './pages/JobDetailPage'
+import { JobListPage } from './pages/JobListPage'
 import { YardDetailPage } from './pages/YardDetailPage'
 import { YardListPage } from './pages/YardListPage'
 import { VesselDetailPage } from './pages/VesselDetailPage'
@@ -20,7 +22,7 @@ function HomePage() {
         <p className="text-sm font-semibold uppercase tracking-[0.2em] text-cyan-300">Project foundation</p>
         <h2 className="mt-3 text-3xl font-semibold tracking-tight text-white">Port operations, connected.</h2>
         <p className="mt-3 max-w-2xl text-slate-300">
-          Vessel, visit, container, and yard-slot records are available in read-only views. Planning, simulation, and the digital twin will be added in later milestones.
+          Vessel, visit, container, yard-slot, and job records are available in read-only views. Planning, simulation, and the digital twin will be added in later milestones.
         </p>
       </div>
       <ApiStatus />
@@ -60,6 +62,8 @@ export default function App() {
             <Route path="containers/:containerId" element={<ContainerDetailPage />} />
             <Route path="yard" element={<YardListPage />} />
             <Route path="yard/:slotId" element={<YardDetailPage />} />
+            <Route path="jobs" element={<JobListPage />} />
+            <Route path="jobs/:jobId" element={<JobDetailPage />} />
             <Route path="*" element={<NotFoundPage />} />
           </Route>
         </Route>
