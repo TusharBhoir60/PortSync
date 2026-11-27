@@ -1,0 +1,32 @@
+[build-system]
+requires = ["setuptools==75.8.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "portsync-backend"
+version = "0.1.0"
+description = "PortSync API foundation"
+requires-python = ">=3.10"
+dependencies = [
+  "alembic==1.14.1",
+  "fastapi==0.115.12",
+  "paho-mqtt==2.1.0",
+  "psycopg[binary]==3.2.6",
+  "pydantic-settings==2.8.1",
+  "redis==5.2.1",
+  "sqlalchemy==2.0.39",
+  "uvicorn[standard]==0.34.0",
+]
+
+[project.optional-dependencies]
+dev = [
+  "httpx==0.28.1",
+  "pytest==8.3.5",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.setuptools.packages.find]
+include = ["app*"]
