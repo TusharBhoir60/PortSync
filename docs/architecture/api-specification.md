@@ -4,6 +4,8 @@
 
 This is an interface inventory and behavioral contract synthesized from the supplied `portsync/docs/API.md` and JSON Schemas. It is not a complete OpenAPI specification: most business-route request/response schemas, session mechanics and role matrix remain unresolved. The Milestone 2 foundation implements the routes listed in the implementation section below; remaining routes are deferred until their contract details are resolved.
 
+The Milestone 3, Phase 3.3 audit of implemented identity and authorization behavior is documented in [identity-authorization-audit.md](identity-authorization-audit.md). The role scopes below remain implementation facts based on an assumed matrix, not owner-approved product policy.
+
 ## General rules
 
 - REST prefix: `/api`. Every endpoint except login requires authentication.

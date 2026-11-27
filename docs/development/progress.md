@@ -4,6 +4,16 @@
 
 **Milestone 2: Database and Core Backend complete.** All 16 baseline database entities, authenticated CRUD for shared resources and the remaining operational records, synthetic seed data and integration tests are implemented. Alembic remains at `0002_core_entities`; `alembic check` reports no drift. The complete backend suite passes against PostgreSQL. Optimization remains out of scope.
 
+**Milestone 3, Phase 3.1: Centralized Frontend API Integration Foundation complete.** The shared typed client, auth handling, six operational service modules, request-state hook and tests are implemented. This does not complete Milestone 3.
+
+**Milestone 3, Phase 3.2: Authentication UI and Protected Application Shell complete.** Login, auth state, restored-session validation, protected routes, local logout and frontend tests are implemented. No dashboard or CRUD screens were added.
+
+**Milestone 3, Phase 3.3: Identity and Authorization Contract Audit complete.** The current profile gap, implemented role checks, differences from the assumed role table, frontend implications and product decisions are documented. No application or authorization behavior changed; role-specific navigation remains deferred pending policy approval.
+
+**Milestone 3, Phase 3.4: Vessel Management Read Interface complete.** Authenticated vessel list and detail views use the existing service and backend contract. No vessel writes or other operational module screens were added.
+
+**Milestone 3, Phase 3.5: Read-Only Vessel Visit Management complete.** Authenticated visit list/detail pages use the existing API services, confirmed filters and pagination. Visit timestamps display in browser local time; no write controls were added.
+
 ## Completed
 
 - Read the contributor guide and relevant architecture, database, API, data-flow, decision and test-plan documents before implementation.
@@ -16,6 +26,82 @@
 - Applied `alembic upgrade head`; `alembic check` reports no new operations. Migration `0002_core_entities` creates all 16 baseline entity tables and PostgreSQL constraints.
 - Backend tests: 23 passed in the container against PostgreSQL. Frontend tests: 2 passed in Milestone 1. Frontend TypeScript production build passed in Milestone 1.
 - Audited frontend dependencies and updated Vite, React Router and Vitest to resolve the reported advisories. Final npm audit found 0 vulnerabilities.
+
+## Milestone 3 — Phase 3.1 frontend API foundation
+
+- Added a native Fetch API client with `/api` default base path, JSON and empty-response handling, query serialization, supported HTTP methods, caller abort signals, optional timeouts and normalized `ApiError` responses.
+- Inspected and followed the backend login response, bearer header, pagination fields, Pydantic response types, error envelope, route paths and `If-Match` behavior.
+- Added tab-scoped `sessionStorage` access-token handling, login and local-only logout. A backend `401` clears the token and emits `portsync:unauthorized`; `403` preserves the token. No refresh behavior was added because the backend has no refresh endpoint.
+- Added typed services for vessels, visits, containers, yard slots, jobs and dispatches, preserving the backend cancellation/delete semantics and version headers.
+- Refactored `ApiStatus` to use the centralized client and preserve dependency details from the backend's 503 error envelope. Existing layout, routes, styles and Vite proxy remain in place.
+- Added `useApiQuery` for loading/data/error state, refetch and request cancellation. Added frontend API integration guidance in `portsync/frontend/README.md`.
+- Frontend verification: 31 Vitest tests passed across 5 test files; `npm run build` completed successfully with TypeScript project build and Vite production build.
+- Started Vite and requested `/api/health/ready` through its proxy; the backend returned `status: ok` for PostgreSQL, Redis and MQTT.
+- Token storage trade-off: session-scoped storage supports reloads in a tab but remains accessible to same-origin JavaScript; passwords are never stored. Server-side logout and refresh remain unsupported by the backend contract.
+
+## Milestone 3 — Phase 3.2 authentication UI and protected shell
+
+- Added an accessible `/login` page with email validation, show/hide password, pending/duplicate-submit handling, credential errors and network failure feedback, using the Phase 3.1 auth service.
+- Added `AuthProvider` and `useAuth()` state. Login establishes a session from the actual login response. A stored token is checked against the existing authenticated resource-list endpoint before protected content renders; the frontend never decodes tokens.
+- Added protected routing with return-to-original-location behavior, public login routing and authenticated not-found handling. API `401` events clear frontend auth state; `403` keeps the token and does not sign the user out.
+- Added local-only sign out and marked operational modules unavailable in the shared shell. Existing Overview/System pages, layout and API readiness component remain in place.
+- Confirmed backend contract: login responds with `access_token`, `token_type` and `expires_in`; no current-user, refresh or logout endpoint exists. The frontend cannot display a verified user name or role. Backend role values are present, but role-to-feature mapping remains proposed and unresolved, so navigation is shared for authenticated users.
+- Frontend verification: 41 Vitest tests passed across 6 files; `npm run build` passed. The running frontend served `/login` with HTTP 200, and `/api/health/ready` through the Vite proxy returned HTTP 200 with PostgreSQL, Redis and MQTT all `ok`. `git diff --check` passed.
+
+## Milestone 3 — Phase 3.3 identity and authorization audit
+
+- Confirmed login returns only `access_token`, `token_type`, and `expires_in`; no authenticated current-user/profile endpoint exists. The existing `/api/users/{id}` is ADMIN-only user management, not a self-profile route.
+- Confirmed role codes in the user model/database constraint and Pydantic schema: `ADMIN`, `PORT_OPERATOR`, `EQUIPMENT_OPERATOR`, `YARD_OPERATOR`, `CUSTOMS_DISPATCH`.
+- Audited all six operational routers: any active authenticated role can list/read records; mutations use exact role checks. `PORT_OPERATOR` writes vessels/visits/jobs; `YARD_OPERATOR` writes yard/container records; `CUSTOMS_DISPATCH` writes dispatches and clearance-only container patches. The complete matrix and qualifications are in [identity-authorization-audit.md](../architecture/identity-authorization-audit.md).
+- Documented unresolved ADMIN override, global read scope, equipment assignment/resource status permissions, vessel ownership, clearance transitions, profile endpoint approval, and container patch authorization ordering.
+- Proposed (not implemented) `GET /api/auth/me` reusing `UserRead`; no product requirement authorizes adding it yet. Frontend needs are limited to typed profile retrieval and role navigation only after identity and permission policy are approved.
+- Audit-only change: no backend or frontend tests were run because runtime code was unchanged. `git diff --check` is the verification check for this documentation update.
+
+## Milestone 3 — Phase 3.4 vessel read interface
+
+- Added authenticated `/vessels` and `/vessels/:vesselId` pages using the existing typed vessel service and `Vessel { id, imo, name }` response.
+- Implemented backend-supported `search` against vessel name/IMO and pagination using `page`, `page_size` (UI requests 20), and `total`. The backend list order is ascending ID. Search and page are in the URL; detail navigation returns to the prior list query when available.
+- Added loading, empty, retryable error, 404, 403 and network-error states. `useApiQuery` aborts obsolete requests and ignores stale results. The interface exposes no create, edit, delete, or status controls.
+- Updated frontend documentation with routes, fields, search semantics, pagination, order and error behavior.
+- Frontend verification: 54 Vitest tests passed across 7 files; `npm run build` passed. The running Vite app served `/login` and `/vessels` with HTTP 200; `/api/health/ready` through the Vite proxy returned HTTP 200 with PostgreSQL, Redis and MQTT all `ok`. `git diff --check` passed.
+
+## Milestone 3 — Phase 3.5 read-only vessel visit management
+
+- Added authenticated `/visits` and `/visits/:visitId` pages using the existing visits and vessels services and the backend `VesselVisitRead` fields: `id`, `vessel_id`, `eta`, `ata`, `departed_at`, `cargo_type`, `status`, and `version`.
+- Implemented `vessel_id` and `status` filters, using real vessel options loaded across the paginated vessel service, and 20-item visit pages using `page`, `page_size`, and `total`. The backend orders by ETA then visit ID ascending; the UI does not change sorting.
+- Visit detail links its actual `vessel_id` to vessel detail. The response contains no nested vessel name/IMO. List filters and pagination are stored in the URL and restored after returning from detail.
+- Added local-time rendering of API ISO date-time strings with null/invalid handling. The original timestamp value remains in the `<time datetime>` attribute; display uses the browser timezone.
+- Added loading, empty, retry, not-found, forbidden, unauthorized-session, and network/API error behavior. Request cancellation and stale-response suppression use `useApiQuery`. No create, edit, cancel, or status controls were added.
+- Frontend verification: 68 Vitest tests passed across 8 files; `npm run build` passed. The running app served `/login`, `/vessels`, and `/visits` with HTTP 200; `/api/health/ready` through the Vite proxy returned HTTP 200 with PostgreSQL, Redis and MQTT all `ok`. Existing login, protected-route, vessel navigation and visit navigation tests pass. `git diff --check` passed.
+
+## Milestone 3 — Phase 3.6 read-only container management
+
+- Added authenticated `/containers` and `/containers/:containerId` pages using the existing typed container service. The UI displays only the verified response fields: `id`, `visit_id`, `type`, `size_ft`, `weight_kg`, `cargo_category`, `origin`, `destination`, `yard_slot_id`, `status`, `clearance`, and `version`.
+- Implemented the backend-supported `search`, `status`, `clearance`, `visit_id`, and `yard_slot_id` filters, with URL-backed filters/search/page state and 20-record pagination. Search is by container ID; results retain backend ID-ascending ordering.
+- Visit references link to visit details. Container responses have no direct vessel field, and yard references remain IDs because the yard detail view is outside this phase. Clearance values display exactly as `PENDING`, `CLEARED`, or `HELD`; color only distinguishes the values, with no lifecycle claims or write controls.
+- Added read-only detail display, preserving list URL context on list-to-detail navigation, nullable-field rendering, loading/empty/error/retry states, cancellation/stale-response protection, and centralized 401/403/404 handling.
+- Added Vitest coverage for container fields, empty/loading/error/retry states, all supported filters, search, pagination, detail, not-found/forbidden/unauthorized responses, stale requests, list context restoration, visit links, and read-only clearance display.
+- Frontend documentation now records the exact response, filter, ordering, pagination, relationship, clearance, and version behavior.
+- Frontend verification: all 85 Vitest tests passed across 9 files; `npm run build` passed; `git diff --check` passed. The running app returned HTTP 200 for `/login`, vessel list/detail, visit list/detail, and container list/detail routes. `/api/health/ready` through the Vite proxy returned HTTP 200 with PostgreSQL, Redis, and MQTT all `ok`. Existing login, protected-route, vessel, visit, and API readiness tests passed in the complete suite.
+
+## Milestone 3 — Phase 3.7 read-only yard-slot management
+
+- Added authenticated `/yard` and `/yard/:slotId` read-only pages using the existing yard service. The verified slot fields are `id`, `block`, `position`, `capacity`, and `occupied`; nullable `position` is shown as JSON without assuming layout keys. No status, availability, or derived capacity value is introduced.
+- Implemented exact-block and slot-ID partial-search filters, 20-item pagination, URL-backed list state, and backend ordering by block then slot ID ascending.
+- The yard detail response does not include containers. The page uses the existing container list service's `yard_slot_id` filter to retrieve at most 20 related records per request, paginates using the returned metadata, and links real container IDs to container detail pages.
+- Added explicit loading, empty, retry, API/network, `404`, `403`, and centralized `401` behavior, URL-context restoration, bounded related-container fetching, and stale-request cancellation. No slot or container operational controls were added.
+- Added Vitest coverage for yard contract fields, pagination and filters, related-container fetching/pagination, missing/forbidden/unauthorized responses, retry, stale requests, and list-context restoration.
+- Frontend documentation now records the actual yard and container relationship contracts.
+- Frontend verification: all 99 Vitest tests passed across 10 files; `npm run build` passed; `git diff --check` passed. The running app returned HTTP 200 for `/login`, vessel list/detail, visit list/detail, container list/detail, and yard list/detail routes. `/api/health/ready` through the Vite proxy returned HTTP 200 with PostgreSQL, Redis, and MQTT all `ok`. Existing authentication, protected-route, vessel, visit, container, and API readiness tests passed in the complete suite.
+
+## Milestone 3 — Phase 3.8 read-only jobs management
+
+- Added authenticated `/jobs` and `/jobs/:jobId` read-only pages using the existing jobs service. The verified fields are `id`, `container_id`, `origin`, `destination`, `release_at`, `deadline_at`, nullable `ready_at`, nullable `completed_at`, `status`, and `version`. No job type is defined in the response contract.
+- Implemented the supported status, exact container ID, inclusive release-time range filters, URL-backed query state, and 20-item pagination. Backend ordering remains release time then job ID ascending. Local date/time filter inputs are converted to UTC ISO 8601 for the API; displayed timestamps use browser-local time.
+- The verified direct relationship is `container_id`, which links to container detail. The database model relates jobs through reservations to plan/resource records, but the backend has no registered plan or reservation routes and the `JobRead` response omits those relationships; the UI does not show assignments or infer visits/resources.
+- Added loading, empty, retry/error, `404`, `403`, centralized `401`, list-context restoration, and stale-request handling. No job write, cancellation, assignment, scheduling, planning, approval, or status controls were added.
+- Added Vitest coverage for job fields, filters, pagination, date conversion/rendering, details, container linking, error handling, unauthorized behavior, and stale responses.
+- Frontend verification: all 113 Vitest tests passed across 11 files; `npm run build` passed; `git diff --check` passed. The running app returned HTTP 200 for `/login`, vessel list/detail, visit list/detail, container list/detail, yard list/detail, and job list/detail routes. `/api/health/ready` through the Vite proxy returned HTTP 200 with PostgreSQL, Redis, and MQTT all `ok`. Existing authentication, protected-route, vessel, visit, container, yard, and API readiness tests passed in the complete suite.
 
 ## Milestone 2 operational API completion
 

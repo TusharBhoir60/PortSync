@@ -1,27 +1,29 @@
 import { useEffect, useState } from 'react'
+import { ApiError, apiRequest } from '../api/client'
+import type { ReadinessResponse } from '../types/system'
 
-type ServiceStatus = 'ok' | 'unavailable' | 'unknown'
-type Readiness = {
-  status: 'ok' | 'degraded'
-  services: Record<string, ServiceStatus>
+function readinessFromError(error: unknown): ReadinessResponse | null {
+  if (!(error instanceof ApiError) || error.status !== 503) return null
+  const { status, services } = error.details
+  if (status !== 'degraded' || typeof services !== 'object' || services === null) return null
+  return { status, services: services as ReadinessResponse['services'] }
 }
 
-const apiBase = (import.meta.env.VITE_API_BASE_URL ?? '/api').replace(/\/$/, '')
-
 export function ApiStatus() {
-  const [readiness, setReadiness] = useState<Readiness | null>(null)
+  const [readiness, setReadiness] = useState<ReadinessResponse | null>(null)
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
     const controller = new AbortController()
-    fetch(`${apiBase}/health/ready`, { signal: controller.signal })
-      .then(async (response) => {
-        const result = (await response.json()) as Readiness | { detail?: Readiness }
-        const value = 'detail' in result && result.detail ? result.detail : result as Readiness
-        setReadiness(value)
+    apiRequest<ReadinessResponse>('/health/ready', { signal: controller.signal, auth: false })
+      .then(setReadiness)
+      .catch((error: unknown) => {
+        if (controller.signal.aborted) return
+        setReadiness(readinessFromError(error))
       })
-      .catch(() => setReadiness(null))
-      .finally(() => setLoading(false))
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false)
+      })
 
     return () => controller.abort()
   }, [])
