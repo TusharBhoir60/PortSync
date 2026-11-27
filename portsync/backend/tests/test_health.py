@@ -4,6 +4,7 @@ import httpx
 from app.api import health as health_routes
 from app.main import app
 
+
 def get(path: str) -> httpx.Response:
     async def request() -> httpx.Response:
         async with httpx.AsyncClient(
@@ -43,7 +44,11 @@ def test_readiness_is_unavailable_if_a_dependency_fails(monkeypatch) -> None:
     response = get("/api/health/ready")
 
     assert response.status_code == 503
-    assert response.json()["detail"] == {
-        "status": "degraded",
-        "services": {"postgresql": "ok", "redis": "unavailable", "mqtt": "ok"},
+    assert response.json() == {
+        "code": "SERVICE_UNAVAILABLE",
+        "message": "One or more dependencies are unavailable",
+        "details": {
+            "status": "degraded",
+            "services": {"postgresql": "ok", "redis": "unavailable", "mqtt": "ok"},
+        },
     }
