@@ -4,6 +4,8 @@
 
 **Milestone 2: Database and Core Backend complete.** All 16 baseline database entities, authenticated CRUD for shared resources and the remaining operational records, synthetic seed data and integration tests are implemented. Alembic remains at `0002_core_entities`; `alembic check` reports no drift. The complete backend suite passes against PostgreSQL. Optimization remains out of scope.
 
+**Milestone 3, Phase 3.1: Centralized Frontend API Integration Foundation complete.** The shared typed client, auth handling, six operational service modules, request-state hook and tests are implemented. This does not complete Milestone 3.
+
 ## Completed
 
 - Read the contributor guide and relevant architecture, database, API, data-flow, decision and test-plan documents before implementation.
@@ -16,6 +18,18 @@
 - Applied `alembic upgrade head`; `alembic check` reports no new operations. Migration `0002_core_entities` creates all 16 baseline entity tables and PostgreSQL constraints.
 - Backend tests: 23 passed in the container against PostgreSQL. Frontend tests: 2 passed in Milestone 1. Frontend TypeScript production build passed in Milestone 1.
 - Audited frontend dependencies and updated Vite, React Router and Vitest to resolve the reported advisories. Final npm audit found 0 vulnerabilities.
+
+## Milestone 3 — Phase 3.1 frontend API foundation
+
+- Added a native Fetch API client with `/api` default base path, JSON and empty-response handling, query serialization, supported HTTP methods, caller abort signals, optional timeouts and normalized `ApiError` responses.
+- Inspected and followed the backend login response, bearer header, pagination fields, Pydantic response types, error envelope, route paths and `If-Match` behavior.
+- Added tab-scoped `sessionStorage` access-token handling, login and local-only logout. A backend `401` clears the token and emits `portsync:unauthorized`; `403` preserves the token. No refresh behavior was added because the backend has no refresh endpoint.
+- Added typed services for vessels, visits, containers, yard slots, jobs and dispatches, preserving the backend cancellation/delete semantics and version headers.
+- Refactored `ApiStatus` to use the centralized client and preserve dependency details from the backend's 503 error envelope. Existing layout, routes, styles and Vite proxy remain in place.
+- Added `useApiQuery` for loading/data/error state, refetch and request cancellation. Added frontend API integration guidance in `portsync/frontend/README.md`.
+- Frontend verification: 31 Vitest tests passed across 5 test files; `npm run build` completed successfully with TypeScript project build and Vite production build.
+- Started Vite and requested `/api/health/ready` through its proxy; the backend returned `status: ok` for PostgreSQL, Redis and MQTT.
+- Token storage trade-off: session-scoped storage supports reloads in a tab but remains accessible to same-origin JavaScript; passwords are never stored. Server-side logout and refresh remain unsupported by the backend contract.
 
 ## Milestone 2 operational API completion
 

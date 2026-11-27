@@ -1,0 +1,173 @@
+export type ApiErrorDetails = Record<string, unknown>
+
+export interface ApiErrorEnvelope {
+  code: string
+  message: string
+  details: ApiErrorDetails
+}
+
+export interface Page<T> {
+  items: T[]
+  page: number
+  page_size: number
+  total: number
+}
+
+export interface PageParams {
+  page?: number
+  page_size?: number
+}
+
+export type UserRole = 'ADMIN' | 'PORT_OPERATOR' | 'EQUIPMENT_OPERATOR' | 'YARD_OPERATOR' | 'CUSTOMS_DISPATCH'
+
+export interface LoginRequest {
+  email: string
+  password: string
+}
+
+export interface TokenResponse {
+  access_token: string
+  token_type: 'bearer'
+  expires_in: number
+}
+
+export type VisitStatus = 'APPROACHING' | 'WAITING' | 'DOCKED' | 'OPERATING' | 'COMPLETED' | 'CANCELLED'
+export type ContainerStatus = 'WAITING' | 'ALLOCATED' | 'MOVING' | 'STORED' | 'DISPATCHED'
+export type ClearanceStatus = 'PENDING' | 'CLEARED' | 'HELD'
+export type JobStatus = 'PENDING' | 'PLANNED' | 'ACTIVE' | 'HELD' | 'COMPLETED' | 'CANCELLED'
+export type DispatchMode = 'RAIL' | 'ROAD'
+export type DispatchStatus = 'PENDING' | 'DISPATCHED' | 'CANCELLED'
+export type DecimalString = string
+
+export interface Vessel {
+  id: number
+  imo: string
+  name: string
+}
+
+export interface VesselCreate {
+  imo: string
+  name: string
+}
+
+export type VesselUpdate = Partial<VesselCreate>
+
+export interface VesselVisit {
+  id: number
+  vessel_id: number
+  eta: string
+  ata: string | null
+  departed_at: string | null
+  cargo_type: string | null
+  status: VisitStatus
+  version: number
+}
+
+export interface VesselVisitCreate {
+  vessel_id: number
+  eta: string
+  ata?: string | null
+  departed_at?: string | null
+  cargo_type?: string | null
+  status?: VisitStatus
+}
+
+export type VesselVisitUpdate = Partial<Omit<VesselVisitCreate, 'status'>> & { status?: VisitStatus }
+
+export interface YardSlot {
+  id: string
+  block: string
+  position: Record<string, unknown> | null
+  capacity: number
+  occupied: number
+}
+
+export interface YardSlotCreate {
+  id: string
+  block: string
+  position?: Record<string, unknown> | null
+  capacity?: number
+}
+
+export type YardSlotUpdate = Partial<Omit<YardSlotCreate, 'id'>>
+
+export interface ContainerRecord {
+  id: string
+  visit_id: number | null
+  type: string
+  size_ft: number
+  weight_kg: DecimalString
+  cargo_category: string | null
+  origin: string | null
+  destination: string | null
+  yard_slot_id: string | null
+  status: ContainerStatus
+  clearance: ClearanceStatus
+  version: number
+}
+
+export interface ContainerCreate {
+  id: string
+  visit_id?: number | null
+  type: string
+  size_ft: number
+  weight_kg: DecimalString | number
+  cargo_category?: string | null
+  origin?: string | null
+  destination?: string | null
+  yard_slot_id?: string | null
+  status?: ContainerStatus
+  clearance?: ClearanceStatus
+}
+
+export type ContainerUpdate = Partial<Omit<ContainerCreate, 'id'>>
+
+export interface OperationalJob {
+  id: number
+  container_id: string
+  origin: string
+  destination: string
+  release_at: string
+  deadline_at: string
+  ready_at: string | null
+  completed_at: string | null
+  status: JobStatus
+  version: number
+}
+
+export interface JobCreate {
+  container_id: string
+  origin: string
+  destination: string
+  release_at: string
+  deadline_at: string
+  status?: JobStatus
+}
+
+export type JobUpdate = Partial<JobCreate> & {
+  ready_at?: string | null
+  completed_at?: string | null
+}
+
+export interface DispatchRecord {
+  id: number
+  container_id: string
+  mode: DispatchMode
+  bay_id: string | null
+  destination: string
+  planned_at: string
+  actual_at: string | null
+  status: DispatchStatus
+}
+
+export interface DispatchCreate {
+  container_id: string
+  mode: DispatchMode
+  bay_id?: string | null
+  destination: string
+  planned_at: string
+  actual_at?: string | null
+  status?: DispatchStatus
+}
+
+export type DispatchUpdate = Partial<DispatchCreate>
