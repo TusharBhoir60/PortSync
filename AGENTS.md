@@ -19,7 +19,7 @@ The target operational job cycle is 5–7 minutes. The existing PRD defines the 
 - Tests: pytest, Vitest and Playwright are proposed assumptions. Local environment: Docker Compose is a proposed assumption.
 - Groq is optional. It must not decide, modify, approve or control scheduling. Any future use is advisory and must be kept outside the deterministic scheduling decision path.
 
-Pin exact dependency versions when scaffolding. The actual authoritative documentation is under `docs/`; legacy/source materials are under `portsync/docs/` and `portsync/contracts/` until they are deliberately consolidated.
+Pin exact dependency versions when scaffolding. The actual authoritative documentation is under `docs/`; shared contracts are under `contracts/`.
 
 ## Architectural rules
 
@@ -33,7 +33,7 @@ Pin exact dependency versions when scaffolding. The actual authoritative documen
 8. Only the backend publishes gate commands. Gate/device safety behavior must not depend on server availability.
 9. Live mode rejects synthetic telemetry. Synthetic values and simulator-derived metrics must be visibly labelled.
 10. Stale or missing required equipment readings block new assignments. Do not weaken this safety rule through defaults or fallback behavior.
-11. Keep shared message and database contracts in `portsync/contracts/` authoritative until an explicit migration/consolidation updates references.
+11. Keep shared message and database contracts in `contracts/` authoritative until an explicit migration/consolidation updates references.
 
 ## Coding conventions
 
@@ -48,7 +48,7 @@ Pin exact dependency versions when scaffolding. The actual authoritative documen
 ## Database rules
 
 - PostgreSQL is authoritative. Redis data is reconstructible or disposable.
-- Evolve schema through Alembic migrations; do not edit an already-applied migration. Treat `portsync/contracts/schema.sql` as the current baseline for the first migration unless replaced by a reviewed contract.
+- Evolve schema through Alembic migrations; do not edit an already-applied migration. Treat `contracts/schema.sql` as the current baseline for the first migration unless replaced by a reviewed contract.
 - Never disable or bypass the ACTIVE reservation exclusion constraint. Reservation periods are half-open `[start, end)`; adjacent reservations may touch.
 - Approval, version checking, reservation activation, audit event creation and command enqueueing must be atomic in one PostgreSQL transaction.
 - Use row locks for mutable capacity/approval paths. Lock multiple resources in stable ID order. Claim tasks/outbox rows with `FOR UPDATE SKIP LOCKED`.

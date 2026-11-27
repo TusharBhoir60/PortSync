@@ -103,6 +103,15 @@
 - Added Vitest coverage for job fields, filters, pagination, date conversion/rendering, details, container linking, error handling, unauthorized behavior, and stale responses.
 - Frontend verification: all 113 Vitest tests passed across 11 files; `npm run build` passed; `git diff --check` passed. The running app returned HTTP 200 for `/login`, vessel list/detail, visit list/detail, container list/detail, yard list/detail, and job list/detail routes. `/api/health/ready` through the Vite proxy returned HTTP 200 with PostgreSQL, Redis, and MQTT all `ok`. Existing authentication, protected-route, vessel, visit, container, yard, and API readiness tests passed in the complete suite.
 
+## Milestone 3 — Phase 3.9 read-only dispatch management
+
+- Added authenticated `/dispatches` and `/dispatches/:dispatchId` read-only pages using the existing dispatch service. The displayed response fields are `id`, `container_id`, `mode`, nullable `bay_id`, `destination`, `planned_at`, nullable `actual_at`, and `status`.
+- Implemented supported exact filters for `status`, `mode`, `container_id`, and `bay_id`, URL-backed filters/page state, and 20-item pagination. Lists retain backend ordering by planned time then ID ascending; no search parameter exists.
+- Linked `container_id` to container detail. `bay_id` remains a raw optional resource reference because no resource detail UI exists. Destination text, mode, and status values are presented as returned. The frontend does not determine destination validity, require rail bays, or add lifecycle meaning.
+- Added local-time display for API timestamps, loading/empty/retry/error states, cancellation and stale-response protection, detail `404`/`403` handling, centralized `401` session handling, and list-context restoration. No dispatch actions or gate controls were added.
+- Added Vitest coverage for dispatch fields, supported filters, pagination, related-container navigation, date display, missing/forbidden/unauthorized responses, network retry, and stale requests.
+- Frontend verification: all 127 Vitest tests passed across 12 files; `npm run build` passed; `git diff --check` passed. The running app returned HTTP 200 for `/login`, vessel list/detail, visit list/detail, container list/detail, yard list/detail, job list/detail, and dispatch list/detail routes. `/api/health/ready` through the Vite proxy returned HTTP 200 with PostgreSQL, Redis, and MQTT all `ok`. Existing authentication, protected-route, operational-page, and API readiness tests passed in the complete suite.
+
 ## Milestone 2 operational API completion
 
 - Added SQLAlchemy mappings for all 16 baseline entities, relationships, constraints and indexes.
