@@ -16,6 +16,7 @@ class Settings(BaseSettings):
     mqtt_password: SecretStr | None = None
     mqtt_tls: bool = False
     mqtt_connect_timeout_seconds: float = 2.0
+    access_token_ttl_seconds: int = 3600
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore", case_sensitive=False)
 
