@@ -4,6 +4,7 @@ import { useAuth } from '../auth/AuthContext'
 const navigation = [
   { to: '/', label: 'Overview', end: true },
   { to: '/system', label: 'System', end: false },
+  { to: '/vessels', label: 'Vessels', end: false },
 ]
 
 export function AppLayout() {
@@ -53,7 +54,7 @@ export function AppLayout() {
             </NavLink>
           ))}
           <p className="mt-6 rounded-lg border border-slate-800 px-4 py-3 text-xs leading-5 text-slate-500">
-            Operational pages are not available yet. Overview and System are the active foundation pages.
+            Vessels is available as a read-only page. Other operational modules are not available yet.
           </p>
         </nav>
         <main className="min-h-[60vh] rounded-2xl border border-slate-800 bg-slate-900/60 p-6 md:p-9">
@@ -61,7 +62,7 @@ export function AppLayout() {
         </main>
       </div>
       <footer className="border-t border-slate-800 px-6 py-5 text-center text-xs text-slate-500">
-        PortSync · Foundation services only
+        PortSync · Vessel records and foundation services
       </footer>
     </div>
   )

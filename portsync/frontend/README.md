@@ -63,3 +63,11 @@ The backend login response contains only `access_token`, `token_type` and `expir
 See the [identity and authorization audit](../../docs/architecture/identity-authorization-audit.md) for the verified per-module role matrix, resource-scope limitations, and proposed but unapproved profile endpoint.
 
 Future pages should use `useAuth()` for session state and call typed service functions from `src/api/services/`; they should not read or write the token directly. Use server responses for authorization decisions and show `ApiError` messages for request failures. No credentials, tokens or backend secrets are displayed or logged by this UI.
+
+## Vessel read interface
+
+The authenticated `/vessels` route calls `listVessels()` from the existing service. It displays only the backend `VesselRead` fields: numeric `id`, `imo`, and `name`. The list uses the backend page shape `{ items, page, page_size, total }`, requests 20 records per page, and uses Previous/Next controls. The only supported list filter is `search`, which the backend applies as a case-insensitive partial match against vessel name or IMO. Backend ordering is ascending vessel ID; the UI does not add sorting.
+
+List page and search values are stored in the route query string (`page` and `search`). Selecting an ID opens `/vessels/:vesselId`, which calls `getVessel(id)`. The detail page shows the same three fields and uses router state to return to the list's prior query when navigated from the list; direct detail visits return to `/vessels`.
+
+Both pages use `useApiQuery` for local loading/data/error state, cancellation on route/query changes, stale-response suppression and retry. The list distinguishes loading, empty and API error states. Detail distinguishes loading, `404` not-found, `403` access-denied and other API/network errors. A `401` continues through the centralized client unauthorized event and protected-route handling. These pages are read-only; vessel write methods remain in the service layer but are not exposed by this interface.

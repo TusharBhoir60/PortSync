@@ -10,6 +10,8 @@
 
 **Milestone 3, Phase 3.3: Identity and Authorization Contract Audit complete.** The current profile gap, implemented role checks, differences from the assumed role table, frontend implications and product decisions are documented. No application or authorization behavior changed; role-specific navigation remains deferred pending policy approval.
 
+**Milestone 3, Phase 3.4: Vessel Management Read Interface complete.** Authenticated vessel list and detail views use the existing service and backend contract. No vessel writes or other operational module screens were added.
+
 ## Completed
 
 - Read the contributor guide and relevant architecture, database, API, data-flow, decision and test-plan documents before implementation.
@@ -52,6 +54,14 @@
 - Documented unresolved ADMIN override, global read scope, equipment assignment/resource status permissions, vessel ownership, clearance transitions, profile endpoint approval, and container patch authorization ordering.
 - Proposed (not implemented) `GET /api/auth/me` reusing `UserRead`; no product requirement authorizes adding it yet. Frontend needs are limited to typed profile retrieval and role navigation only after identity and permission policy are approved.
 - Audit-only change: no backend or frontend tests were run because runtime code was unchanged. `git diff --check` is the verification check for this documentation update.
+
+## Milestone 3 — Phase 3.4 vessel read interface
+
+- Added authenticated `/vessels` and `/vessels/:vesselId` pages using the existing typed vessel service and `Vessel { id, imo, name }` response.
+- Implemented backend-supported `search` against vessel name/IMO and pagination using `page`, `page_size` (UI requests 20), and `total`. The backend list order is ascending ID. Search and page are in the URL; detail navigation returns to the prior list query when available.
+- Added loading, empty, retryable error, 404, 403 and network-error states. `useApiQuery` aborts obsolete requests and ignores stale results. The interface exposes no create, edit, delete, or status controls.
+- Updated frontend documentation with routes, fields, search semantics, pagination, order and error behavior.
+- Frontend verification: 54 Vitest tests passed across 7 files; `npm run build` passed. The running Vite app served `/login` and `/vessels` with HTTP 200; `/api/health/ready` through the Vite proxy returned HTTP 200 with PostgreSQL, Redis and MQTT all `ok`. `git diff --check` passed.
 
 ## Milestone 2 operational API completion
 
