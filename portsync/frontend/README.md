@@ -71,3 +71,15 @@ The authenticated `/vessels` route calls `listVessels()` from the existing servi
 List page and search values are stored in the route query string (`page` and `search`). Selecting an ID opens `/vessels/:vesselId`, which calls `getVessel(id)`. The detail page shows the same three fields and uses router state to return to the list's prior query when navigated from the list; direct detail visits return to `/vessels`.
 
 Both pages use `useApiQuery` for local loading/data/error state, cancellation on route/query changes, stale-response suppression and retry. The list distinguishes loading, empty and API error states. Detail distinguishes loading, `404` not-found, `403` access-denied and other API/network errors. A `401` continues through the centralized client unauthorized event and protected-route handling. These pages are read-only; vessel write methods remain in the service layer but are not exposed by this interface.
+
+## Vessel visit read interface
+
+The authenticated `/visits` route calls `listVisits()` from the existing service. The response contract is `{ id, vessel_id, eta, ata, departed_at, cargo_type, status, version }`. The list displays visit ID, vessel reference, status, cargo type, ETA, ATA, and departure time. `/visits/:visitId` calls `getVisit(id)` and displays all response fields; `vessel_id` links to the existing `/vessels/:vesselId` detail route. The visit response does not embed vessel name or IMO.
+
+The list uses `{ items, page, page_size, total }`, requests 20 records per page, and implements the backend filters `vessel_id` and `status`. The vessel selector loads real vessel records through the vessel service, across all its pages (100 records per request). Visit status options use the backend enum values. No text search or client-side sort is added. The backend orders by ETA, then visit ID, ascending.
+
+Visit `page`, `vessel_id`, and `status` filters are stored in the URL. Opening a visit and returning restores the list query when navigation originated from the list. Invalid/non-positive filter IDs are not sent to the list API. A nonexistent `vessel_id` list filter returns an empty page; visit creation/update with an unregistered `vessel_id` is rejected by the backend with `409 INVALID_REFERENCE`. Missing visit detail returns `404`.
+
+Visit timestamps are typed as ISO date-time strings; backend visit timestamp inputs require timezone-aware values, and project storage/API convention is UTC ISO 8601. The UI parses without altering the original value and formats with `Intl.DateTimeFormat` using the browser's local timezone. Null timestamps render as “Not recorded”; unparsable values render as “Invalid date/time”.
+
+List and detail queries use `useApiQuery` for loading, retry, cancellation and stale-response suppression. Detail handles `404`, `403`, `401` through centralized session handling, and network/API errors. The interface exposes no visit create, edit, cancel, or status-transition controls.

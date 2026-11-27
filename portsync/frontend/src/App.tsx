@@ -6,6 +6,8 @@ import { RequireAuth } from './components/RequireAuth'
 import { LoginPage } from './pages/LoginPage'
 import { VesselDetailPage } from './pages/VesselDetailPage'
 import { VesselListPage } from './pages/VesselListPage'
+import { VisitDetailPage } from './pages/VisitDetailPage'
+import { VisitListPage } from './pages/VisitListPage'
 
 function HomePage() {
   return (
@@ -14,7 +16,7 @@ function HomePage() {
         <p className="text-sm font-semibold uppercase tracking-[0.2em] text-cyan-300">Project foundation</p>
         <h2 className="mt-3 text-3xl font-semibold tracking-tight text-white">Port operations, connected.</h2>
         <p className="mt-3 max-w-2xl text-slate-300">
-          Vessel records are available in a read-only view. Visits, planning, simulation, and the digital twin will be added in later milestones.
+          Vessel and visit records are available in read-only views. Planning, simulation, and the digital twin will be added in later milestones.
         </p>
       </div>
       <ApiStatus />
@@ -48,6 +50,8 @@ export default function App() {
             <Route path="system" element={<SystemPage />} />
             <Route path="vessels" element={<VesselListPage />} />
             <Route path="vessels/:vesselId" element={<VesselDetailPage />} />
+            <Route path="visits" element={<VisitListPage />} />
+            <Route path="visits/:visitId" element={<VisitDetailPage />} />
             <Route path="*" element={<NotFoundPage />} />
           </Route>
         </Route>

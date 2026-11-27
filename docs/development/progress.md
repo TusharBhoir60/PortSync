@@ -12,6 +12,8 @@
 
 **Milestone 3, Phase 3.4: Vessel Management Read Interface complete.** Authenticated vessel list and detail views use the existing service and backend contract. No vessel writes or other operational module screens were added.
 
+**Milestone 3, Phase 3.5: Read-Only Vessel Visit Management complete.** Authenticated visit list/detail pages use the existing API services, confirmed filters and pagination. Visit timestamps display in browser local time; no write controls were added.
+
 ## Completed
 
 - Read the contributor guide and relevant architecture, database, API, data-flow, decision and test-plan documents before implementation.
@@ -62,6 +64,15 @@
 - Added loading, empty, retryable error, 404, 403 and network-error states. `useApiQuery` aborts obsolete requests and ignores stale results. The interface exposes no create, edit, delete, or status controls.
 - Updated frontend documentation with routes, fields, search semantics, pagination, order and error behavior.
 - Frontend verification: 54 Vitest tests passed across 7 files; `npm run build` passed. The running Vite app served `/login` and `/vessels` with HTTP 200; `/api/health/ready` through the Vite proxy returned HTTP 200 with PostgreSQL, Redis and MQTT all `ok`. `git diff --check` passed.
+
+## Milestone 3 — Phase 3.5 read-only vessel visit management
+
+- Added authenticated `/visits` and `/visits/:visitId` pages using the existing visits and vessels services and the backend `VesselVisitRead` fields: `id`, `vessel_id`, `eta`, `ata`, `departed_at`, `cargo_type`, `status`, and `version`.
+- Implemented `vessel_id` and `status` filters, using real vessel options loaded across the paginated vessel service, and 20-item visit pages using `page`, `page_size`, and `total`. The backend orders by ETA then visit ID ascending; the UI does not change sorting.
+- Visit detail links its actual `vessel_id` to vessel detail. The response contains no nested vessel name/IMO. List filters and pagination are stored in the URL and restored after returning from detail.
+- Added local-time rendering of API ISO date-time strings with null/invalid handling. The original timestamp value remains in the `<time datetime>` attribute; display uses the browser timezone.
+- Added loading, empty, retry, not-found, forbidden, unauthorized-session, and network/API error behavior. Request cancellation and stale-response suppression use `useApiQuery`. No create, edit, cancel, or status controls were added.
+- Frontend verification: 68 Vitest tests passed across 8 files; `npm run build` passed. The running app served `/login`, `/vessels`, and `/visits` with HTTP 200; `/api/health/ready` through the Vite proxy returned HTTP 200 with PostgreSQL, Redis and MQTT all `ok`. Existing login, protected-route, vessel navigation and visit navigation tests pass. `git diff --check` passed.
 
 ## Milestone 2 operational API completion
 
