@@ -4,6 +4,8 @@ import { AppLayout } from './components/AppLayout'
 import { ApiStatus } from './components/ApiStatus'
 import { RequireAuth } from './components/RequireAuth'
 import { LoginPage } from './pages/LoginPage'
+import { ContainerDetailPage } from './pages/ContainerDetailPage'
+import { ContainerListPage } from './pages/ContainerListPage'
 import { VesselDetailPage } from './pages/VesselDetailPage'
 import { VesselListPage } from './pages/VesselListPage'
 import { VisitDetailPage } from './pages/VisitDetailPage'
@@ -16,7 +18,7 @@ function HomePage() {
         <p className="text-sm font-semibold uppercase tracking-[0.2em] text-cyan-300">Project foundation</p>
         <h2 className="mt-3 text-3xl font-semibold tracking-tight text-white">Port operations, connected.</h2>
         <p className="mt-3 max-w-2xl text-slate-300">
-          Vessel and visit records are available in read-only views. Planning, simulation, and the digital twin will be added in later milestones.
+          Vessel, visit, and container records are available in read-only views. Planning, simulation, and the digital twin will be added in later milestones.
         </p>
       </div>
       <ApiStatus />
@@ -52,6 +54,8 @@ export default function App() {
             <Route path="vessels/:vesselId" element={<VesselDetailPage />} />
             <Route path="visits" element={<VisitListPage />} />
             <Route path="visits/:visitId" element={<VisitDetailPage />} />
+            <Route path="containers" element={<ContainerListPage />} />
+            <Route path="containers/:containerId" element={<ContainerDetailPage />} />
             <Route path="*" element={<NotFoundPage />} />
           </Route>
         </Route>

@@ -74,6 +74,16 @@
 - Added loading, empty, retry, not-found, forbidden, unauthorized-session, and network/API error behavior. Request cancellation and stale-response suppression use `useApiQuery`. No create, edit, cancel, or status controls were added.
 - Frontend verification: 68 Vitest tests passed across 8 files; `npm run build` passed. The running app served `/login`, `/vessels`, and `/visits` with HTTP 200; `/api/health/ready` through the Vite proxy returned HTTP 200 with PostgreSQL, Redis and MQTT all `ok`. Existing login, protected-route, vessel navigation and visit navigation tests pass. `git diff --check` passed.
 
+## Milestone 3 — Phase 3.6 read-only container management
+
+- Added authenticated `/containers` and `/containers/:containerId` pages using the existing typed container service. The UI displays only the verified response fields: `id`, `visit_id`, `type`, `size_ft`, `weight_kg`, `cargo_category`, `origin`, `destination`, `yard_slot_id`, `status`, `clearance`, and `version`.
+- Implemented the backend-supported `search`, `status`, `clearance`, `visit_id`, and `yard_slot_id` filters, with URL-backed filters/search/page state and 20-record pagination. Search is by container ID; results retain backend ID-ascending ordering.
+- Visit references link to visit details. Container responses have no direct vessel field, and yard references remain IDs because the yard detail view is outside this phase. Clearance values display exactly as `PENDING`, `CLEARED`, or `HELD`; color only distinguishes the values, with no lifecycle claims or write controls.
+- Added read-only detail display, preserving list URL context on list-to-detail navigation, nullable-field rendering, loading/empty/error/retry states, cancellation/stale-response protection, and centralized 401/403/404 handling.
+- Added Vitest coverage for container fields, empty/loading/error/retry states, all supported filters, search, pagination, detail, not-found/forbidden/unauthorized responses, stale requests, list context restoration, visit links, and read-only clearance display.
+- Frontend documentation now records the exact response, filter, ordering, pagination, relationship, clearance, and version behavior.
+- Frontend verification: all 85 Vitest tests passed across 9 files; `npm run build` passed; `git diff --check` passed. The running app returned HTTP 200 for `/login`, vessel list/detail, visit list/detail, and container list/detail routes. `/api/health/ready` through the Vite proxy returned HTTP 200 with PostgreSQL, Redis, and MQTT all `ok`. Existing login, protected-route, vessel, visit, and API readiness tests passed in the complete suite.
+
 ## Milestone 2 operational API completion
 
 - Added SQLAlchemy mappings for all 16 baseline entities, relationships, constraints and indexes.
