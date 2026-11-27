@@ -8,6 +8,8 @@
 
 **Milestone 3, Phase 3.2: Authentication UI and Protected Application Shell complete.** Login, auth state, restored-session validation, protected routes, local logout and frontend tests are implemented. No dashboard or CRUD screens were added.
 
+**Milestone 3, Phase 3.3: Identity and Authorization Contract Audit complete.** The current profile gap, implemented role checks, differences from the assumed role table, frontend implications and product decisions are documented. No application or authorization behavior changed; role-specific navigation remains deferred pending policy approval.
+
 ## Completed
 
 - Read the contributor guide and relevant architecture, database, API, data-flow, decision and test-plan documents before implementation.
@@ -41,6 +43,15 @@
 - Added local-only sign out and marked operational modules unavailable in the shared shell. Existing Overview/System pages, layout and API readiness component remain in place.
 - Confirmed backend contract: login responds with `access_token`, `token_type` and `expires_in`; no current-user, refresh or logout endpoint exists. The frontend cannot display a verified user name or role. Backend role values are present, but role-to-feature mapping remains proposed and unresolved, so navigation is shared for authenticated users.
 - Frontend verification: 41 Vitest tests passed across 6 files; `npm run build` passed. The running frontend served `/login` with HTTP 200, and `/api/health/ready` through the Vite proxy returned HTTP 200 with PostgreSQL, Redis and MQTT all `ok`. `git diff --check` passed.
+
+## Milestone 3 — Phase 3.3 identity and authorization audit
+
+- Confirmed login returns only `access_token`, `token_type`, and `expires_in`; no authenticated current-user/profile endpoint exists. The existing `/api/users/{id}` is ADMIN-only user management, not a self-profile route.
+- Confirmed role codes in the user model/database constraint and Pydantic schema: `ADMIN`, `PORT_OPERATOR`, `EQUIPMENT_OPERATOR`, `YARD_OPERATOR`, `CUSTOMS_DISPATCH`.
+- Audited all six operational routers: any active authenticated role can list/read records; mutations use exact role checks. `PORT_OPERATOR` writes vessels/visits/jobs; `YARD_OPERATOR` writes yard/container records; `CUSTOMS_DISPATCH` writes dispatches and clearance-only container patches. The complete matrix and qualifications are in [identity-authorization-audit.md](../architecture/identity-authorization-audit.md).
+- Documented unresolved ADMIN override, global read scope, equipment assignment/resource status permissions, vessel ownership, clearance transitions, profile endpoint approval, and container patch authorization ordering.
+- Proposed (not implemented) `GET /api/auth/me` reusing `UserRead`; no product requirement authorizes adding it yet. Frontend needs are limited to typed profile retrieval and role navigation only after identity and permission policy are approved.
+- Audit-only change: no backend or frontend tests were run because runtime code was unchanged. `git diff --check` is the verification check for this documentation update.
 
 ## Milestone 2 operational API completion
 

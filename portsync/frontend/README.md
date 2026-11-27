@@ -60,4 +60,6 @@ The backend has no refresh or server logout endpoint. Its full operational statu
 
 The backend login response contains only `access_token`, `token_type` and `expires_in`; there is no current-user/profile endpoint. Therefore the frontend does not display a user's name or role. Backend role values are `ADMIN`, `PORT_OPERATOR`, `EQUIPMENT_OPERATOR`, `YARD_OPERATOR` and `CUSTOMS_DISPATCH`, but the documented role-to-feature mapping remains proposed and awaits owner confirmation. Navigation is consequently common to all authenticated users, and backend authorization remains the only security boundary. Add identity-aware or role-specific navigation only after a profile contract and confirmed permission mapping exist.
 
+See the [identity and authorization audit](../../docs/architecture/identity-authorization-audit.md) for the verified per-module role matrix, resource-scope limitations, and proposed but unapproved profile endpoint.
+
 Future pages should use `useAuth()` for session state and call typed service functions from `src/api/services/`; they should not read or write the token directly. Use server responses for authorization decisions and show `ApiError` messages for request failures. No credentials, tokens or backend secrets are displayed or logged by this UI.
