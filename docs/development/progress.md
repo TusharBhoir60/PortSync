@@ -84,6 +84,16 @@
 - Frontend documentation now records the exact response, filter, ordering, pagination, relationship, clearance, and version behavior.
 - Frontend verification: all 85 Vitest tests passed across 9 files; `npm run build` passed; `git diff --check` passed. The running app returned HTTP 200 for `/login`, vessel list/detail, visit list/detail, and container list/detail routes. `/api/health/ready` through the Vite proxy returned HTTP 200 with PostgreSQL, Redis, and MQTT all `ok`. Existing login, protected-route, vessel, visit, and API readiness tests passed in the complete suite.
 
+## Milestone 3 — Phase 3.7 read-only yard-slot management
+
+- Added authenticated `/yard` and `/yard/:slotId` read-only pages using the existing yard service. The verified slot fields are `id`, `block`, `position`, `capacity`, and `occupied`; nullable `position` is shown as JSON without assuming layout keys. No status, availability, or derived capacity value is introduced.
+- Implemented exact-block and slot-ID partial-search filters, 20-item pagination, URL-backed list state, and backend ordering by block then slot ID ascending.
+- The yard detail response does not include containers. The page uses the existing container list service's `yard_slot_id` filter to retrieve at most 20 related records per request, paginates using the returned metadata, and links real container IDs to container detail pages.
+- Added explicit loading, empty, retry, API/network, `404`, `403`, and centralized `401` behavior, URL-context restoration, bounded related-container fetching, and stale-request cancellation. No slot or container operational controls were added.
+- Added Vitest coverage for yard contract fields, pagination and filters, related-container fetching/pagination, missing/forbidden/unauthorized responses, retry, stale requests, and list-context restoration.
+- Frontend documentation now records the actual yard and container relationship contracts.
+- Frontend verification: all 99 Vitest tests passed across 10 files; `npm run build` passed; `git diff --check` passed. The running app returned HTTP 200 for `/login`, vessel list/detail, visit list/detail, container list/detail, and yard list/detail routes. `/api/health/ready` through the Vite proxy returned HTTP 200 with PostgreSQL, Redis, and MQTT all `ok`. Existing authentication, protected-route, vessel, visit, container, and API readiness tests passed in the complete suite.
+
 ## Milestone 2 operational API completion
 
 - Added SQLAlchemy mappings for all 16 baseline entities, relationships, constraints and indexes.

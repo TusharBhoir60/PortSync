@@ -7,6 +7,7 @@ const navigation = [
   { to: '/vessels', label: 'Vessels', end: false },
   { to: '/visits', label: 'Visits', end: false },
   { to: '/containers', label: 'Containers', end: false },
+  { to: '/yard', label: 'Yard', end: false },
 ]
 
 export function AppLayout() {
@@ -56,7 +57,7 @@ export function AppLayout() {
             </NavLink>
           ))}
           <p className="mt-6 rounded-lg border border-slate-800 px-4 py-3 text-xs leading-5 text-slate-500">
-            Vessels, visits, and containers are available as read-only pages. Other operational modules are not available yet.
+            Vessels, visits, containers, and yard slots are available as read-only pages. Other operational modules are not available yet.
           </p>
         </nav>
         <main className="min-h-[60vh] rounded-2xl border border-slate-800 bg-slate-900/60 p-6 md:p-9">
@@ -64,7 +65,7 @@ export function AppLayout() {
         </main>
       </div>
       <footer className="border-t border-slate-800 px-6 py-5 text-center text-xs text-slate-500">
-        PortSync · Vessel, visit, and container records, read-only
+        PortSync · Vessel, visit, container, and yard-slot records, read-only
       </footer>
     </div>
   )
