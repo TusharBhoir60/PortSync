@@ -108,6 +108,103 @@ def test_resources_crud_filters_pagination_and_audit(admin_headers, override_db)
     ) is not None
 
 
+def test_resources_pagination_boundaries_and_page_stability(admin_headers, override_db):
+    resource_ids = [f"PAGE-VERIFY-{index:02d}" for index in range(1, 6)]
+    override_db.add_all(
+        Resource(id=resource_id, type="TRUCK", status="AVAILABLE")
+        for resource_id in resource_ids
+    )
+    override_db.flush()
+
+    default = request("GET", "/api/resources?search=PAGE-VERIFY-", headers=admin_headers)
+    assert default.status_code == 200
+    assert (default.json()["page"], default.json()["page_size"], default.json()["total"]) == (1, 20, 5)
+    assert [item["id"] for item in default.json()["items"]] == resource_ids
+
+    pages = [
+        request("GET", f"/api/resources?page={page}&page_size=2&search=PAGE-VERIFY-", headers=admin_headers)
+        for page in (1, 2, 3, 4)
+    ]
+    assert all(response.status_code == 200 for response in pages)
+    assert [(response.json()["page"], response.json()["page_size"], response.json()["total"])
+            for response in pages] == [(1, 2, 5), (2, 2, 5), (3, 2, 5), (4, 2, 5)]
+    assert [item["id"] for response in pages[:3] for item in response.json()["items"]] == resource_ids
+    assert pages[3].json()["items"] == []
+
+    minimum = request("GET", "/api/resources?page=1&page_size=1&search=PAGE-VERIFY-", headers=admin_headers)
+    maximum = request("GET", "/api/resources?page=1&page_size=100&search=PAGE-VERIFY-", headers=admin_headers)
+    empty = request("GET", "/api/resources?search=PAGE-VERIFY-MISSING", headers=admin_headers)
+    assert (minimum.json()["page"], minimum.json()["page_size"], minimum.json()["total"]) == (1, 1, 5)
+    assert len(minimum.json()["items"]) == 1
+    assert (maximum.json()["page_size"], maximum.json()["total"]) == (100, 5)
+    assert len(maximum.json()["items"]) == 5
+    assert (empty.json()["items"], empty.json()["total"]) == ([], 0)
+
+    for query in ("page=0", "page=-1", "page_size=0", "page_size=101"):
+        invalid = request("GET", f"/api/resources?{query}", headers=admin_headers)
+        assert invalid.status_code == 422
+        assert invalid.json()["code"] == "VALIDATION_ERROR"
+
+
+def test_resources_type_status_and_combined_filters(admin_headers, override_db):
+    resource_types = ["BERTH", "CRANE", "TRUCK", "RAIL_BAY", "GATE"]
+    resource_statuses = [
+        "AVAILABLE", "RESERVED", "OCCUPIED", "OPERATING",
+        "RELEASED", "FAULT", "MAINTENANCE", "OFFLINE",
+    ]
+    resources = [
+        Resource(id=f"FILTER-VERIFY-{resource_type}-{resource_status}", type=resource_type, status=resource_status)
+        for resource_type in resource_types
+        for resource_status in resource_statuses
+    ]
+    override_db.add_all(resources)
+    override_db.flush()
+
+    for resource_type in resource_types:
+        response = request(
+            "GET", f"/api/resources?type={resource_type}&search=FILTER-VERIFY-&page_size=100", headers=admin_headers
+        )
+        assert response.status_code == 200
+        assert response.json()["total"] == len(resource_statuses)
+        assert {item["type"] for item in response.json()["items"]} == {resource_type}
+        assert {item["status"] for item in response.json()["items"]} == set(resource_statuses)
+
+    for resource_status in resource_statuses:
+        response = request(
+            "GET", f"/api/resources?status={resource_status}&search=FILTER-VERIFY-&page_size=100", headers=admin_headers
+        )
+        assert response.status_code == 200
+        assert response.json()["total"] == len(resource_types)
+        assert {item["status"] for item in response.json()["items"]} == {resource_status}
+        assert {item["type"] for item in response.json()["items"]} == set(resource_types)
+
+    combined = request(
+        "GET", "/api/resources?type=TRUCK&status=FAULT&search=FILTER-VERIFY-", headers=admin_headers
+    )
+    assert combined.status_code == 200
+    assert combined.json()["total"] == 1
+    assert [item["id"] for item in combined.json()["items"]] == ["FILTER-VERIFY-TRUCK-FAULT"]
+
+    filtered_page = request(
+        "GET", "/api/resources?type=TRUCK&search=FILTER-VERIFY-&page=2&page_size=3", headers=admin_headers
+    )
+    assert filtered_page.status_code == 200
+    assert (filtered_page.json()["page"], filtered_page.json()["page_size"], filtered_page.json()["total"]) == (2, 3, 8)
+    assert len(filtered_page.json()["items"]) == 3
+    assert all(item["type"] == "TRUCK" for item in filtered_page.json()["items"])
+
+    no_matches = request(
+        "GET", "/api/resources?type=TRUCK&status=FAULT&search=FILTER-VERIFY-MISSING", headers=admin_headers
+    )
+    assert no_matches.status_code == 200
+    assert (no_matches.json()["items"], no_matches.json()["total"]) == ([], 0)
+
+    for query in ("type=truck", "status=available", "type=INVALID", "status=INVALID"):
+        invalid = request("GET", f"/api/resources?{query}", headers=admin_headers)
+        assert invalid.status_code == 422
+        assert invalid.json()["code"] == "VALIDATION_ERROR"
+
+
 def test_resources_require_authentication_and_admin_role(override_db):
     unauthenticated = request("GET", "/api/resources")
     assert unauthenticated.status_code == 401
