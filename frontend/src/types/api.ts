@@ -32,6 +32,8 @@ export interface TokenResponse {
 }
 
 export type VisitStatus = 'APPROACHING' | 'WAITING' | 'DOCKED' | 'OPERATING' | 'COMPLETED' | 'CANCELLED'
+export type ResourceType = 'BERTH' | 'CRANE' | 'TRUCK' | 'RAIL_BAY' | 'GATE'
+export type ResourceStatus = 'AVAILABLE' | 'RESERVED' | 'OCCUPIED' | 'OPERATING' | 'RELEASED' | 'FAULT' | 'MAINTENANCE' | 'OFFLINE'
 export type ContainerStatus = 'WAITING' | 'ALLOCATED' | 'MOVING' | 'STORED' | 'DISPATCHED'
 export type ClearanceStatus = 'PENDING' | 'CLEARED' | 'HELD'
 export type JobStatus = 'PENDING' | 'PLANNED' | 'ACTIVE' | 'HELD' | 'COMPLETED' | 'CANCELLED'
@@ -61,6 +63,21 @@ export interface VesselVisit {
   cargo_type: string | null
   status: VisitStatus
   version: number
+}
+
+export interface PortResource {
+  id: string
+  type: ResourceType
+  status: ResourceStatus
+  health_pct: DecimalString | null
+  fuel_pct: DecimalString | null
+  position: Record<string, unknown> | null
+  version: number
+}
+
+export interface ResourceFilters extends PageParams {
+  type?: ResourceType
+  status?: ResourceStatus
 }
 
 export interface VesselVisitCreate {
@@ -133,6 +150,16 @@ export interface OperationalJob {
   completed_at: string | null
   status: JobStatus
   version: number
+}
+
+export interface OperationalEvent {
+  id: number
+  entity_type: string
+  entity_id: string
+  type: string
+  actor_id: number | null
+  occurred_at: string
+  details: Record<string, unknown>
 }
 
 export interface JobCreate {

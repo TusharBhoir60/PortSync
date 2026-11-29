@@ -14,7 +14,24 @@
 
 **Milestone 3, Phase 3.5: Read-Only Vessel Visit Management complete.** Authenticated visit list/detail pages use the existing API services, confirmed filters and pagination. Visit timestamps display in browser local time; no write controls were added.
 
+**PortSync digital-twin frontend M3.7 complete.** The terminal map now has bounded zoom, pan, reset, modified-wheel, and two-pointer viewport controls while retaining the existing schematic equipment selection and detail panel. Live resource binding remains unimplemented.
+
 ## Completed
+
+### Digital-twin frontend M3.6 — equipment detail drawer
+
+- Added a reusable non-modal complementary panel for selected schematic cranes and trucks, alongside the map at wide widths and below it at narrower widths.
+- Derived crane berth ID and equipment layout origin from shared geometry records. Displayed only schematic identity/position plus explicit `Not connected` and `Not available` operational fields; no resource API requests or live values were added.
+- Escape and the close control clear the shared selection. Focus moves to the drawer close control on open and returns to the invoking equipment control on close.
+- Focused TerminalMap, drawer, and Operations Center tests: 32 passed. Full frontend suite: 188 passed across 17 files. `npx tsc -b`, `npm run build`, and `git diff --check` passed.
+- Headless Chrome verified 320, 375, 430, 768, 1024, 1440, and 1920px widths with no document-level horizontal overflow. The panel appeared below the map below the wide-screen breakpoint and beside it at desktop widths. Escape, focus movement/restoration, keyboard selection, and mobile truck touch selection worked; the mobile picker target measured 51 by 44 CSS pixels in the 320px viewport.
+
+### Digital-twin frontend M3.7 — viewport controls
+
+- Added zoom from 1× through 3× in 0.25× button steps, with a fixed logical `0 0 1200 720` viewBox, clipped transformed layers, centered reset, pointer-anchored modified-wheel zoom, pointer drag panning, and two-pointer pinch calculations. Panning is clamped so the map remains within the view area.
+- Preserved the single equipment selection state and detail drawer. Static map layers are memoized so viewport-only changes update the transform without rebuilding the geometry tree.
+- Focused viewport, geometry, map, drawer and Operations Center tests: 44 passed. Full frontend suite: 200 passed across 19 files. `npx tsc -b`, `npm run build`, and `git diff --check` passed.
+- Headless Chrome checked controls and drawer layout at 320, 375, 430, 768, 1024, 1440, and 1920px with no document-level horizontal overflow. Mouse selection, drag panning, modified-wheel zoom, Escape/focus return, and drawer/selection preservation passed. Pinch math is covered by pointer-event tests; physical touchscreen pinch was not available in the headless browser environment.
 
 - Read the contributor guide and relevant architecture, database, API, data-flow, decision and test-plan documents before implementation.
 - Added the frontend/backend monorepo structure, reusable React layout, React Router routes, Vite API proxy and Tailwind styling.
@@ -141,4 +158,12 @@
 ## Current local run state
 
 The Compose stack is running from `portsync/` with host ports: frontend `15173`, API `18000`, PostgreSQL `15432`, Redis `16379`, and Mosquitto `11883`. Local `.env` was copied from `.env.example` and is ignored by Git.
+
+## Milestone 3 — M3.8 Resource API binding for the digital twin
+
+- The schematic crane IDs `CRANE-01`–`CRANE-04` bind explicitly to backend IDs `C1`–`C4`; truck IDs `TRUCK-01`–`TRUCK-16` bind to `T01`–`T16`. Backend seed records confirm the IDs and resource types. Mapping is exact-ID plus expected-type, with separate duplicate, missing, type-mismatch and incomplete states.
+- The Operations Center shares its existing page-one `/api/resources` response with the map. Its request size is 100, matching the API limit. A complete page permits a complete mapping statement; a larger total is labelled incomplete without unbounded pagination. Manual map refresh reuses the same query action; there is no polling.
+- Resource API status, non-null health/fuel and version are shown on the selected equipment. Status colors have accessible text equivalents. The response has no source-provenance field; the fetched snapshot is explicitly not live telemetry, and a failed refresh retains the prior snapshot with a stale-data notice.
+- The schematic map layout is unchanged. Backend `position` remains separate and is omitted because the generic JSON schema has no documented coordinate system; seed position data is synthetic. The drawer shows schematic layout coordinates as non-GPS.
+- Verification: focused M3.8 tests passed (44/44); full frontend suite passed (212/212 across 21 files); `npx tsc -b`, `npm run build`, and `git diff --check` passed. One initial full-suite run hit a timing-sensitive cancellation assertion in the existing Yard pages tests; the immediate rerun passed. Chrome headless rendered the map with a test snapshot at 320, 375, 430, 768, 1024, 1440 and 1920 pixel window widths. This was a visual smoke check, not scripted overflow or interaction verification.
 

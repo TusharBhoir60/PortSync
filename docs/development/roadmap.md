@@ -46,6 +46,8 @@ Dates, owners, budget and team assignments are not set in the source material. P
 - Implement isolated SimPy what-if runs for C2 at 42% health and T04 at 14% fuel.
 - Persist baseline/disrupted inputs and results; guarantee same-seed comparisons and no live state mutation.
 - Build SVG 2.5D twin and dashboard display for data source, freshness and alerts.
+- The frontend schematic foundation includes infrastructure, vessel/berths, cranes, yard capacity slots, trucks, a schematic equipment detail panel, and bounded SVG zoom/pan without changing the logical viewBox.
+- M3.8 binds crane and truck overlays to the existing Resource API snapshot using explicit ID/type mappings and distinguishes incomplete or stale snapshots. This is fetched REST data, not live telemetry; WebSocket freshness/alert display remains pending.
 - Allow conversion of simulation to a new proposed plan from current state, then normal approval.
 
 **Exit:** scenario tests pass, runs meet under-2-second target on documented hardware, authoritative live state remains unchanged, twin renders current API/WebSocket state. Synthetic/simulated data stays clearly labelled.

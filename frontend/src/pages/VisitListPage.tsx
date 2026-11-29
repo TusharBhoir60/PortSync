@@ -149,7 +149,7 @@ export function VisitListPage() {
       {!loading && !error && data && data.items.length > 0 && (
         <>
           <div className="overflow-hidden rounded-xl border border-slate-800 bg-slate-950/60">
-            <div className="overflow-x-auto">
+            <div role="region" aria-label="Scrollable data table. Use horizontal scrolling to view all columns." tabIndex={0} className="overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-port-cyan">
               <table className="w-full min-w-[60rem] text-left text-sm">
                 <caption className="sr-only">Vessel visits matching the selected filters</caption>
                 <thead className="border-b border-slate-800 bg-slate-950 text-xs uppercase tracking-wider text-slate-400">
