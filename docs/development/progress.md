@@ -167,3 +167,9 @@ The Compose stack is running from `portsync/` with host ports: frontend `15173`,
 - The schematic map layout is unchanged. Backend `position` remains separate and is omitted because the generic JSON schema has no documented coordinate system; seed position data is synthetic. The drawer shows schematic layout coordinates as non-GPS.
 - Verification: focused M3.8 tests passed (44/44); full frontend suite passed (212/212 across 21 files); `npx tsc -b`, `npm run build`, and `git diff --check` passed. One initial full-suite run hit a timing-sensitive cancellation assertion in the existing Yard pages tests; the immediate rerun passed. Chrome headless rendered the map with a test snapshot at 320, 375, 430, 768, 1024, 1440 and 1920 pixel window widths. This was a visual smoke check, not scripted overflow or interaction verification.
 
+## Production administrator bootstrap (prepared, not executed)
+
+- `app.create_admin` accepts `PORTSYNC_ADMIN_PASSWORD` for non-interactive use while retaining its hidden interactive prompts when the variable is absent. Password hashing, the active ADMIN role, the `ADMIN_BOOTSTRAPPED` event, the transaction, and unique-email protection remain in place.
+- Added a manual GitHub Actions bootstrap workflow with explicit confirmation, production database URL/hostname validation, and an environment-only admin password secret. It does not run migrations or seed records; the workflow has not been executed and no production administrator was created.
+- Focused backend bootstrap and workflow-safeguard tests passed (21 tests); workflow YAML validation and `git diff --check` passed.
+
