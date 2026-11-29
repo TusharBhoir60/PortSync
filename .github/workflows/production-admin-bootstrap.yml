@@ -1,0 +1,78 @@
+name: Production administrator bootstrap
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: Type CREATE_PRODUCTION_ADMIN to authorize this one-time bootstrap
+        required: true
+        type: string
+      admin_name:
+        description: Name for the new administrator account
+        required: true
+        type: string
+      admin_email:
+        description: Email for the new administrator account
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: production-admin-bootstrap
+  cancel-in-progress: false
+
+jobs:
+  bootstrap:
+    name: Create production administrator
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Require explicit production confirmation
+        env:
+          CONFIRMATION: ${{ inputs.confirmation }}
+        run: |
+          if [ "$CONFIRMATION" != "CREATE_PRODUCTION_ADMIN" ]; then
+            echo "::error::Confirmation must exactly match CREATE_PRODUCTION_ADMIN."
+            exit 1
+          fi
+
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up Python 3.12.8
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12.8"
+
+      - name: Install declared backend dependencies
+        working-directory: backend
+        run: python -m pip install .
+
+      - name: Validate production database target
+        working-directory: backend
+        env:
+          DATABASE_URL: ${{ secrets.RENDER_DATABASE_URL }}
+          RENDER_DATABASE_HOST: ${{ vars.RENDER_DATABASE_HOST }}
+        run: |
+          set +x
+          python -m app.core.production_database_target
+
+      - name: Bootstrap production administrator
+        working-directory: backend
+        env:
+          DATABASE_URL: ${{ secrets.RENDER_DATABASE_URL }}
+          PORTSYNC_ADMIN_PASSWORD: ${{ secrets.PORTSYNC_ADMIN_PASSWORD }}
+          ADMIN_NAME: ${{ inputs.admin_name }}
+          ADMIN_EMAIL: ${{ inputs.admin_email }}
+        run: |
+          set +x
+          if [ -z "$PORTSYNC_ADMIN_PASSWORD" ]; then
+            echo "::error::The PORTSYNC_ADMIN_PASSWORD secret must be configured and non-empty."
+            exit 1
+          fi
+          if [ -z "$ADMIN_NAME" ] || [ -z "$ADMIN_EMAIL" ]; then
+            echo "::error::Administrator name and email must be non-empty."
+            exit 1
+          fi
+          python -m app.create_admin --name "$ADMIN_NAME" --email "$ADMIN_EMAIL"

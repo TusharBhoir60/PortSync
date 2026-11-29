@@ -1,4 +1,5 @@
 import argparse
+import os
 from getpass import getpass
 
 from sqlalchemy.exc import IntegrityError
@@ -14,10 +15,14 @@ def main() -> None:
     parser.add_argument("--name", required=True)
     parser.add_argument("--email", required=True)
     args = parser.parse_args()
-    password = getpass("New administrator password: ")
-    confirmation = getpass("Confirm password: ")
-    if not password or password != confirmation:
-        parser.error("password is empty or the confirmation does not match")
+    password = os.environ.get("PORTSYNC_ADMIN_PASSWORD")
+    if password is None:
+        password = getpass("New administrator password: ")
+        confirmation = getpass("Confirm password: ")
+        if not password or password != confirmation:
+            parser.error("password is empty or the confirmation does not match")
+    elif not password:
+        parser.error("password is empty")
 
     session = get_session_factory()()
     try:
