@@ -19,9 +19,6 @@ jobs:
   migrate:
     name: Apply Alembic migrations to production
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: backend
     steps:
       - name: Require explicit production confirmation
         env:
@@ -41,9 +38,11 @@ jobs:
           python-version: "3.12.8"
 
       - name: Install declared backend dependencies
+        working-directory: backend
         run: python -m pip install .
 
       - name: Validate external database URL without displaying it
+        working-directory: backend
         env:
           DATABASE_URL: ${{ secrets.RENDER_DATABASE_URL }}
           RENDER_DATABASE_HOST: ${{ vars.RENDER_DATABASE_HOST }}
@@ -85,6 +84,7 @@ jobs:
           PY
 
       - name: Apply migrations
+        working-directory: backend
         env:
           DATABASE_URL: ${{ secrets.RENDER_DATABASE_URL }}
         run: alembic upgrade head
