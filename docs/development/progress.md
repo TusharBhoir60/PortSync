@@ -4,6 +4,8 @@
 
 **Milestone 2: Database and Core Backend complete.** All 16 baseline database entities, authenticated CRUD for shared resources and the remaining operational records, synthetic seed data and integration tests are implemented. Alembic remains at `0002_core_entities`; `alembic check` reports no drift. The complete backend suite passes against PostgreSQL. Optimization remains out of scope.
 
+**Current M3.9.1 implementation:** telemetry validation, PostgreSQL persistence, the MQTT worker, and synthetic publisher are implemented. The PostgreSQL integration tests remain unverified in this environment because the local test database rejects authentication.
+
 **Milestone 3, Phase 3.1: Centralized Frontend API Integration Foundation complete.** The shared typed client, auth handling, six operational service modules, request-state hook and tests are implemented. This does not complete Milestone 3.
 
 **Milestone 3, Phase 3.2: Authentication UI and Protected Application Shell complete.** Login, auth state, restored-session validation, protected routes, local logout and frontend tests are implemented. No dashboard or CRUD screens were added.
@@ -172,4 +174,19 @@ The Compose stack is running from `portsync/` with host ports: frontend `15173`,
 - `app.create_admin` accepts `PORTSYNC_ADMIN_PASSWORD` for non-interactive use while retaining its hidden interactive prompts when the variable is absent. Password hashing, the active ADMIN role, the `ADMIN_BOOTSTRAPPED` event, the transaction, and unique-email protection remain in place.
 - Added a manual GitHub Actions bootstrap workflow with explicit confirmation, production database URL/hostname validation, and an environment-only admin password secret. It does not run migrations or seed records; the workflow has not been executed and no production administrator was created.
 - Focused backend bootstrap and workflow-safeguard tests passed (21 tests); workflow YAML validation and `git diff --check` passed.
+
+## Milestone 3 — M3.9.1 telemetry ingestion foundation
+
+- Added strict validation for the five-segment MQTT topic and existing telemetry JSON contract, including device-specific metric combinations, values/units, RFC3339 timezone timestamps, resource existence/type, future timestamps, and synthetic source rejection in production/live modes.
+- Persisted valid messages to the existing PostgreSQL partitioned telemetry table. Transaction-scoped advisory deduplication guards device/sequence pairs despite the existing partitioned composite key; late readings remain history and cannot overwrite a newer fuel snapshot.
+- Added a separately runnable Paho MQTT worker with QoS 1 telemetry subscriptions, configured credentials/TLS, per-message PostgreSQL transactions, reconnect handling, and safe outcome logs.
+- Added a seeded synthetic publisher for C1–C4 and T01–T16 with one-shot mode. Synthetic values are illustrative, not calibrated; location is omitted because facility coordinates are not defined. The publisher refuses production/live mode.
+- Added focused ingest, database, worker-subscription, and seeded-publisher tests. The available no-database telemetry tests passed (43); four PostgreSQL integration tests could not run because the configured local PostgreSQL service rejected authentication. Twenty-one existing non-database regression tests passed, and Python compilation succeeded. The complete backend suite awaits a working local PostgreSQL test target. No schema migration or frontend changes are included.
+- Device identity-to-resource authorization remains dependent on MQTT credentials/topic ACLs; the current schema has no device registry or binding table. Alerting, telemetry-derived crane health, WebSocket fan-out, and assignment blocking remain out of scope.
+
+### M3.9.1.1 reliable MQTT acknowledgements
+
+- Enabled Paho manual acknowledgements and a persistent MQTT 3.1.1 session. Valid/duplicate messages are acknowledged after transaction commit; permanently rejected messages are logged then acknowledged. Database operation, commit, or ACK failures leave delivery unacknowledged and reconnect the worker for broker redelivery.
+- Documented the broker persistence/session requirements. Unit tests verify acknowledgement ordering, rollback/no-ACK cases, and loop restart; no broker-level redelivery test was run.
+- Verification: telemetry worker tests 9 passed; no-database ingestion/publisher tests 41 passed (4 PostgreSQL tests deselected); Python compilation and `git diff --check` passed.
 

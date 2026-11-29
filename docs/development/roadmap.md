@@ -25,7 +25,7 @@ Dates, owners, budget and team assignments are not set in the source material. P
 ## Phase 2 — core operational loop
 
 - Implement records APIs/screens for vessels, visits, resources, containers, yard, jobs and dispatch.
-- Implement synthetic telemetry publisher and MQTT ingest, including freshness, source labels, deduplication and alerts.
+- M3.9.1 implements MQTT telemetry ingestion, contract validation, PostgreSQL persistence, duplicate/late handling, and a labelled seeded publisher. Freshness alerts and downstream planning enforcement remain pending.
 - Implement shared validator and deterministic EDF fallback.
 - Implement plan proposal, versioning, approval transaction and command outbox with simulated gate.
 - Implement authenticated WebSocket notifications and basic dashboard.

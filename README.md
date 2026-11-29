@@ -118,4 +118,4 @@ Copy `.env.example` to `.env`; do not commit `.env`. The Compose ports bind to `
 
 ## Milestone boundary
 
-This milestone does not implement allocation/planning, CP-SAT, SimPy execution, telemetry ingestion, gate command publishing, or the digital twin. User authentication and roles exist, but the role-to-resource ownership mapping and business workflow engine remain incomplete. PostgreSQL is the source of truth; Redis is not used as one.
+Telemetry ingestion now has a separately runnable MQTT worker (`python -m app.telemetry.worker`) and an explicitly synthetic demo publisher (`python -m app.telemetry.publisher --once --seed 42`), documented in `docs/modules/telemetry.md`. The publisher is not calibrated operational data and is rejected by the ingest service in production/live mode. Allocation/planning, CP-SAT, SimPy execution, WebSocket telemetry updates, alerts, gate command publishing, and hardware integration remain unimplemented. User authentication and roles exist, but the role-to-resource ownership mapping and business workflow engine remain incomplete. PostgreSQL is the source of truth; Redis is not used as one.
