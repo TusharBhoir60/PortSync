@@ -1,0 +1,90 @@
+name: Production database migrations
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: Type RUN_PRODUCTION_MIGRATIONS to authorize this production migration
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: production-database-migrations
+  cancel-in-progress: false
+
+jobs:
+  migrate:
+    name: Apply Alembic migrations to production
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - name: Require explicit production confirmation
+        env:
+          CONFIRMATION: ${{ inputs.confirmation }}
+        run: |
+          if [ "$CONFIRMATION" != "RUN_PRODUCTION_MIGRATIONS" ]; then
+            echo "::error::Confirmation must exactly match RUN_PRODUCTION_MIGRATIONS."
+            exit 1
+          fi
+
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up Python 3.12.8
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12.8"
+
+      - name: Install declared backend dependencies
+        run: python -m pip install .
+
+      - name: Validate external database URL without displaying it
+        env:
+          DATABASE_URL: ${{ secrets.RENDER_DATABASE_URL }}
+          RENDER_DATABASE_HOST: ${{ vars.RENDER_DATABASE_HOST }}
+        run: |
+          python - <<'PY'
+          import os
+          import re
+          import sys
+          from urllib.parse import parse_qs, urlsplit
+
+          database_url = os.environ.get("DATABASE_URL", "")
+          expected_host = os.environ.get("RENDER_DATABASE_HOST", "")
+          try:
+              parsed = urlsplit(database_url)
+              hostname = parsed.hostname or ""
+              hostname_pattern = re.compile(
+                  r"(?=.{1,253}\Z)(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)"
+                  r"(?:\.(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?))+\Z"
+              )
+              valid = (
+                  bool(database_url)
+                  and bool(expected_host)
+                  and parsed.scheme == "postgresql+psycopg"
+                  and bool(hostname_pattern.fullmatch(hostname))
+                  and bool(parsed.username)
+                  and bool(parsed.password)
+                  and parsed.path not in ("", "/")
+                  and parse_qs(parsed.query).get("sslmode") == ["require"]
+                  and hostname.lower() == expected_host.lower()
+              )
+          except ValueError:
+              valid = False
+
+          if not valid:
+              print("::error::Production database target validation failed; check the configured GitHub secret and variable.")
+              sys.exit(1)
+
+          print("External PostgreSQL URL format verified; connection details are redacted.")
+          PY
+
+      - name: Apply migrations
+        env:
+          DATABASE_URL: ${{ secrets.RENDER_DATABASE_URL }}
+        run: alembic upgrade head
