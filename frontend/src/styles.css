@@ -1,14 +1,254 @@
 @import "tailwindcss";
 
+@theme {
+  --color-port-bg: #0b1117;
+  --color-port-secondary: #101922;
+  --color-port-panel: #151f29;
+  --color-port-elevated: #1b2834;
+  --color-port-border: #293744;
+  --color-port-primary: #e7edf2;
+  --color-port-text-secondary: #93a4b3;
+  --color-port-muted: #7b8b9a;
+  --color-port-teal: #19b6a0;
+  --color-port-cyan: #38bdf8;
+  --color-port-warning: #e5a93d;
+  --color-port-critical: #e15b64;
+  --color-port-success: #39b980;
+
+  /* Keep existing slate utility classes on the same industrial palette. */
+  --color-slate-950: #0b1117;
+  --color-slate-900: #101922;
+  --color-slate-800: #293744;
+  --color-slate-700: #354554;
+  --color-slate-600: #7b8b9a;
+  --color-slate-500: #7b8b9a;
+  --color-slate-400: #93a4b3;
+  --color-slate-300: #b9c5cf;
+  --color-slate-200: #d2dce4;
+  --color-slate-100: #e7edf2;
+
+  --color-cyan-400: #19b6a0;
+  --color-cyan-300: #38bdf8;
+  --color-cyan-200: #91e4d8;
+  --color-cyan-100: #bdf6ef;
+  --color-amber-400: #e5a93d;
+  --color-amber-300: #e5a93d;
+  --color-amber-200: #f2d59d;
+  --color-rose-400: #e15b64;
+  --color-rose-300: #ea7a81;
+  --color-rose-200: #f2b4b8;
+  --color-emerald-300: #39b980;
+}
+
 :root {
   font-family: Inter, ui-sans-serif, system-ui, sans-serif;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
+  color-scheme: dark;
 }
 
-body {
-  min-width: 320px;
-  min-height: 100vh;
-  margin: 0;
+@layer base {
+  body {
+    min-width: 0;
+    min-height: 100vh;
+    margin: 0;
+    background-color: var(--color-port-bg);
+    color: var(--color-port-primary);
+  }
+
+  ::selection {
+    background: color-mix(in srgb, var(--color-port-teal) 35%, transparent);
+    color: var(--color-port-primary);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-port-cyan);
+    outline-offset: 2px;
+  }
+}
+
+.terminal-map-label {
+  font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+}
+
+.terminal-map-micro-label {
+  font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+}
+
+.terminal-map-compact-berth-label {
+  display: none;
+  font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+  font-size: 48px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+.terminal-map-compact-crane-label {
+  display: none;
+  font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+  font-size: 48px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+.terminal-crane-control {
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.terminal-map-viewport {
+  touch-action: none;
+  user-select: none;
+}
+
+.terminal-crane-selected-outline,
+.terminal-crane-focus-outline {
+  fill: none;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.terminal-crane-selected-outline {
+  stroke: var(--color-port-teal);
+  stroke-width: 4;
+  stroke-dasharray: 7 4;
+}
+
+.terminal-crane-focus-outline {
+  stroke: var(--color-port-cyan);
+  stroke-width: 4;
+}
+
+.terminal-crane-control[aria-pressed="true"] .terminal-crane-selected-outline,
+.terminal-crane-control:focus-visible .terminal-crane-focus-outline {
+  opacity: 1;
+}
+
+.terminal-crane-control[aria-pressed="true"] [data-structure="crane-spreader"] {
+  stroke: #d8fff8;
+  stroke-width: 4;
+}
+
+.terminal-yard-slot {
+  stroke: #71848e;
+  stroke-width: 1.25;
+  stroke-linejoin: round;
+}
+
+.terminal-yard-full-block-label,
+.terminal-yard-compact-block-label {
+  font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+  font-weight: 700;
+  text-anchor: middle;
+  pointer-events: none;
+}
+
+.terminal-yard-full-block-label {
+  font-size: 14px;
+  letter-spacing: 0.02em;
+}
+
+.terminal-yard-compact-block-label {
+  display: none;
+  font-size: 38px;
+  letter-spacing: 0.05em;
+}
+
+.terminal-truck-control {
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.terminal-truck-selected-outline,
+.terminal-truck-focus-outline {
+  fill: none;
+  opacity: 0;
+  pointer-events: none;
+  vector-effect: non-scaling-stroke;
+}
+
+.terminal-truck-selected-outline {
+  stroke: var(--color-port-teal);
+  stroke-width: 2;
+  stroke-dasharray: 3 2;
+}
+
+.terminal-truck-focus-outline {
+  stroke: var(--color-port-cyan);
+  stroke-width: 2;
+}
+
+.terminal-truck-control[aria-pressed="true"] .terminal-truck-selected-outline,
+.terminal-truck-control:focus-visible .terminal-truck-focus-outline {
+  opacity: 1;
+}
+
+.terminal-truck-label {
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  pointer-events: none;
+}
+
+.terminal-mobile-truck-picker {
+  display: none;
+}
+
+@media (max-width: 639px) {
+  .terminal-map-label {
+    font-size: 48px;
+  }
+
+  .terminal-map-micro-label {
+    font-size: 38px;
+  }
+
+  .terminal-map-full-berth-label {
+    display: none;
+  }
+
+  .terminal-map-full-crane-label {
+    display: none;
+  }
+
+  .terminal-map-compact-berth-label {
+    display: block;
+  }
+
+  .terminal-map-compact-crane-label {
+    display: block;
+  }
+
+  .terminal-yard-full-block-label {
+    display: none;
+  }
+
+  .terminal-yard-compact-block-label {
+    display: block;
+  }
+
+  .terminal-yard-zone-label,
+  .yard-slot-grid {
+    display: none;
+  }
+
+  .terminal-truck-label {
+    display: none;
+  }
+
+  .terminal-mobile-truck-picker {
+    display: block;
+  }
+
+  .terminal-yard-slot {
+    stroke-width: 1;
+    opacity: 0.75;
+  }
 }

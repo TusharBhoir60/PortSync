@@ -20,10 +20,17 @@ function verifiedResponse() {
   return response({ items: [], page: 1, page_size: 1, total: 0 })
 }
 
+function protectedRouteResponse(input: RequestInfo | URL): Response {
+  const url = String(input)
+  if (url.includes('/resources')) return response({ items: [], page: 1, page_size: 100, total: 0 })
+  if (url.includes('/visits') || url.includes('/jobs')) return response({ items: [], page: 1, page_size: 5, total: 0 })
+  return response({ status: 'ok', services: { postgresql: 'ok', redis: 'ok', mqtt: 'ok' } })
+}
+
 function mockVerifiedSession() {
-  vi.mocked(fetch).mockImplementation((input) => Promise.resolve(String(input).includes('/resources')
-    ? verifiedResponse()
-    : response({ status: 'ok', services: { postgresql: 'ok', redis: 'ok', mqtt: 'ok' } })))
+  vi.mocked(fetch).mockImplementation((input) => Promise.resolve(
+    String(input) === '/api/resources?page=1&page_size=1' ? verifiedResponse() : protectedRouteResponse(input),
+  ))
 }
 
 function renderApp(route = '/login') {
@@ -47,14 +54,14 @@ describe('login and authentication state', () => {
     const user = userEvent.setup()
     vi.mocked(fetch).mockImplementation((input) => Promise.resolve(String(input).includes('/auth/login')
       ? response({ access_token: 'signed-access-token', token_type: 'bearer', expires_in: 3600 })
-      : response({ status: 'ok', services: { postgresql: 'ok', redis: 'ok', mqtt: 'ok' } })))
+      : protectedRouteResponse(input)))
     renderApp()
 
     await user.type(screen.getByRole('textbox', { name: 'Email' }), 'operator@example.test')
     await user.type(screen.getByLabelText('Password'), 'correct horse battery staple')
     await user.click(screen.getByRole('button', { name: 'Sign in' }))
 
-    expect(await screen.findByRole('heading', { name: 'Port operations, connected.' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'PORT OPERATIONS CENTER' })).toBeInTheDocument()
     expect(getAccessToken()).toBe('signed-access-token')
     expect(fetch).toHaveBeenCalledWith('/api/auth/login', expect.objectContaining({
       method: 'POST',
@@ -93,7 +100,7 @@ describe('login and authentication state', () => {
     let resolveLogin!: (value: Response) => void
     vi.mocked(fetch).mockImplementation((input) => String(input).includes('/auth/login')
       ? new Promise((resolve) => { resolveLogin = resolve })
-      : Promise.resolve(response({ status: 'ok', services: { postgresql: 'ok', redis: 'ok', mqtt: 'ok' } })))
+      : Promise.resolve(protectedRouteResponse(input)))
     renderApp()
 
     await user.type(screen.getByRole('textbox', { name: 'Email' }), 'operator@example.test')
@@ -103,7 +110,7 @@ describe('login and authentication state', () => {
     expect(screen.getByRole('button', { name: 'Signing in…' })).toBeDisabled()
     expect(fetch).toHaveBeenCalledOnce()
     resolveLogin(response({ access_token: 'signed-token', token_type: 'bearer', expires_in: 3600 }))
-    expect(await screen.findByRole('heading', { name: 'Port operations, connected.' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'PORT OPERATIONS CENTER' })).toBeInTheDocument()
   })
 
   it('returns to the originally requested route after login', async () => {
@@ -129,7 +136,7 @@ describe('login and authentication state', () => {
     mockVerifiedSession()
     renderApp('/')
 
-    expect(await screen.findByRole('heading', { name: 'Port operations, connected.' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'PORT OPERATIONS CENTER' })).toBeInTheDocument()
     expect(fetch).toHaveBeenCalledWith('/api/resources?page=1&page_size=1', expect.objectContaining({
       headers: expect.any(Headers),
     }))
@@ -151,16 +158,29 @@ describe('login and authentication state', () => {
     expect(screen.getByRole('button', { name: 'Hide password' })).toHaveAttribute('aria-pressed', 'true')
   })
 
+  it('keeps the login form width-safe with compact small-screen spacing', () => {
+    renderApp()
+    const main = screen.getByRole('main')
+    const card = screen.getByRole('region', { name: 'Sign in to PortSync' })
+
+    expect(main).toHaveClass('grid', 'px-5', 'py-10')
+    expect(card).toHaveClass('w-full', 'min-w-0', 'max-w-md', 'p-5', 'sm:p-9')
+    expect(screen.getByRole('textbox', { name: 'Email' })).toHaveClass('w-full')
+    expect(screen.getByLabelText('Password')).toHaveClass('w-full')
+    expect(screen.getByRole('button', { name: 'Sign in' })).toHaveClass('w-full')
+  })
+
   it('logs out locally and protects unknown routes', async () => {
     const user = userEvent.setup()
     setAccessToken('valid-token')
     vi.mocked(fetch).mockResolvedValue(verifiedResponse())
     renderApp('/missing')
     expect(await screen.findByRole('heading', { name: 'Page not found' })).toBeInTheDocument()
+    const requestCountBeforeLogout = vi.mocked(fetch).mock.calls.length
     await user.click(screen.getByRole('button', { name: 'Sign out' }))
     expect(await screen.findByRole('heading', { name: 'Sign in to PortSync' })).toBeInTheDocument()
     expect(getAccessToken()).toBeNull()
-    expect(fetch).toHaveBeenCalledTimes(1)
+    expect(fetch).toHaveBeenCalledTimes(requestCountBeforeLogout)
   })
 
   it('keeps a token when restored-session verification receives 403', async () => {
