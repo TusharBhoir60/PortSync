@@ -1,3 +1,4 @@
+
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '../client'
 import { clearAccessToken, setAccessToken } from '../tokenStore'
@@ -50,6 +51,16 @@ describe('resource API service', () => {
 
     await listResources({ type: 'CRANE', status: 'OPERATING' })
     expect(vi.mocked(fetch).mock.calls[0][0]).toBe('/api/resources?type=CRANE&status=OPERATING')
+  })
+
+  it('serializes combined filters with pagination and preserves an empty page response', async () => {
+    const result: Page<PortResource> = { items: [], page: 4, page_size: 2, total: 3 }
+    vi.mocked(fetch).mockResolvedValue(response(result))
+
+    await expect(listResources({ page: 4, page_size: 2, type: 'TRUCK', status: 'AVAILABLE' })).resolves.toEqual(result)
+    expect(vi.mocked(fetch).mock.calls[0][0]).toBe(
+      '/api/resources?page=4&page_size=2&type=TRUCK&status=AVAILABLE',
+    )
   })
 
   it('omits undefined filters for empty and partial filter objects', async () => {

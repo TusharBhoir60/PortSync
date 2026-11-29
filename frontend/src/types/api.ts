@@ -152,6 +152,16 @@ export interface OperationalJob {
   version: number
 }
 
+export interface OperationalEvent {
+  id: number
+  entity_type: string
+  entity_id: string
+  type: string
+  actor_id: number | null
+  occurred_at: string
+  details: Record<string, unknown>
+}
+
 export interface JobCreate {
   container_id: string
   origin: string
