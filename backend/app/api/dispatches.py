@@ -7,6 +7,7 @@ from app.api.dependencies import get_current_user, get_db, require_roles
 from app.api.operational_common import conflict, make_page, require_status_transition
 from app.core.events import record_event
 from app.models import Container, Dispatch, Resource, User
+from app.operations.rules import dispatch_bay_type_is_compatible
 from app.schemas.common import Page
 from app.schemas.entities import DispatchCreate, DispatchMode, DispatchRead, DispatchStatus, DispatchUpdate
 
@@ -20,7 +21,7 @@ def _validate_bay(db: Session, mode: str, bay_id: str | None) -> None:
     bay = db.get(Resource, bay_id)
     if bay is None:
         raise conflict("INVALID_REFERENCE", "bay_id does not identify a resource", {"bay_id": bay_id})
-    if mode == "RAIL" and bay.type != "RAIL_BAY":
+    if not dispatch_bay_type_is_compatible(mode, bay.type):
         raise conflict("INVALID_REFERENCE", "Rail dispatch bay must reference a RAIL_BAY resource", {"bay_id": bay_id})
 
 

@@ -7,6 +7,7 @@ from app.api.dependencies import get_current_user, get_db, require_roles
 from app.api.operational_common import conflict, make_page, require_status_transition, require_version
 from app.core.events import record_event
 from app.models import Container, Dispatch, Job, User, VesselVisit, YardSlot
+from app.operations.rules import yard_capacity_allows_assignments
 from app.schemas.common import Page
 from app.schemas.entities import ClearanceStatus, ContainerCreate, ContainerRead, ContainerStatus, ContainerUpdate
 
@@ -99,7 +100,7 @@ async def create_container(
     slot = slots.get(payload.yard_slot_id) if payload.yard_slot_id else None
     if payload.yard_slot_id and slot is None:
         raise conflict("INVALID_REFERENCE", "yard_slot_id does not identify a yard slot", {"yard_slot_id": payload.yard_slot_id})
-    if slot is not None and slot.occupied >= slot.capacity:
+    if slot is not None and not yard_capacity_allows_assignments(occupied=slot.occupied, capacity=slot.capacity):
         raise conflict("YARD_SLOT_FULL", "Yard slot has no remaining capacity", {"yard_slot_id": slot.id})
     container = Container(**payload.model_dump())
     try:
@@ -166,7 +167,9 @@ async def update_container(
     new_slot = slots.get(new_slot_id) if new_slot_id is not None else None
     if new_slot_id is not None and new_slot is None:
         raise conflict("INVALID_REFERENCE", "yard_slot_id does not identify a yard slot", {"yard_slot_id": new_slot_id})
-    if new_slot_id != old_slot_id and new_slot is not None and new_slot.occupied >= new_slot.capacity:
+    if new_slot_id != old_slot_id and new_slot is not None and not yard_capacity_allows_assignments(
+        occupied=new_slot.occupied, capacity=new_slot.capacity
+    ):
         raise conflict("YARD_SLOT_FULL", "Yard slot has no remaining capacity", {"yard_slot_id": new_slot.id})
     for key, value in changes.items():
         setattr(container, key, value)
