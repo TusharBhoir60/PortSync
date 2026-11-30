@@ -108,6 +108,45 @@ def test_resources_crud_filters_pagination_and_audit(admin_headers, override_db)
     ) is not None
 
 
+def test_resource_state_change_publishes_only_after_database_commit(
+    admin_headers, override_db, monkeypatch
+):
+    resource = Resource(id="TEST-RT-01", type="TRUCK")
+    override_db.add(resource)
+    override_db.flush()
+
+    calls = []
+    events = []
+    commit = override_db.commit
+
+    def tracked_commit():
+        calls.append("commit")
+        commit()
+
+    def publish(event):
+        calls.append("publish")
+        events.append(event)
+        return True
+
+    monkeypatch.setattr(override_db, "commit", tracked_commit)
+    monkeypatch.setattr("app.api.resources.publish_resource_state_event", publish)
+
+    response = request(
+        "PATCH",
+        "/api/resources/TEST-RT-01",
+        headers={**admin_headers, "If-Match": '"1"'},
+        json={"fuel_pct": 64.5, "status": "OPERATING"},
+    )
+
+    assert response.status_code == 200
+    assert calls == ["commit", "publish"]
+    assert len(events) == 1
+    assert events[0].data.resource_id == "TEST-RT-01"
+    assert events[0].data.version == 2
+    assert events[0].data.state.fuel_pct == 64.5
+    assert events[0].data.state.status == "OPERATING"
+
+
 def test_resources_pagination_boundaries_and_page_stability(admin_headers, override_db):
     resource_ids = [f"PAGE-VERIFY-{index:02d}" for index in range(1, 6)]
     override_db.add_all(

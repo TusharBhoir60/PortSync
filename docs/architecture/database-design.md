@@ -26,6 +26,11 @@ The baseline enables `btree_gist` and uses PostgreSQL range exclusion for active
 | `telemetry` | Time-partitioned readings keyed by device, sequence and timestamp; resource, metric, value, unit and source. |
 | `tasks` | Durable plan/simulation task queue with payload, state, attempts, result and optional idempotency key. |
 | `simulation_runs` | Scenario, seed, JSON input/results, status and creator. |
+| `capabilities` | Normalized active/inactive catalog of resource capabilities used by scheduling requirements. |
+| `resource_capabilities` | Effective-dated resource-to-capability links with source and audit state; active links for the same pair cannot overlap. |
+| `job_resource_requirements` | Job operation requirements keyed by extensible role and capability; multiple roles are representable for future synchronized scheduling. |
+| `duration_profiles` | Immutable, versioned operation/role/capability durations with effective period, provenance, approval and audit state. Only approved non-synthetic profiles may be scheduling inputs. |
+| `resource_availability_windows` | Source-attributed UTC half-open available, maintenance or unavailable periods; active windows for a resource cannot overlap. |
 
 ## State enumerations in the source contract
 
@@ -84,6 +89,12 @@ Redis must not be used to approve plans, arbitrate reservations, keep the only c
 11. Define idempotency key scope, expiry/retention and response replay; task table currently has one global unique key.
 12. Define audit actor for system/worker events, since `actor_id` is nullable.
 13. Define hard deletion/retention/anonymization policy for user and cargo records.
+
+### M4.3 scheduling data extension
+
+Alembic revision `0003_scheduling_data` implements the five scheduling tables listed above. It adds no operational seed rows and does not alter the existing resource-pair `compatibility` table. The extension records capability eligibility, one or more role requirements, approved duration profiles and explicit availability periods; see [`scheduling-data.md`](../modules/scheduling-data.md) for API and policy details.
+
+The extension does not resolve canonical job eligibility, duration calibration, capability vocabulary, telemetry freshness/health thresholds, proposed-reservation replanning semantics, or operating-calendar policy. The read-only M4.3 eligibility API is a conservative preflight under explicit provisional rules, not a CP-SAT feasibility result. These unresolved decisions remain blockers for solver implementation.
 
 ## Milestone 2 operational API enforcement
 

@@ -92,7 +92,7 @@ export function EquipmentDetailDrawer({ equipment, resourceState, resourceSnapsh
         </button>
       </div>
       <p id={descriptionId} className="mt-3 text-xs leading-5 text-port-muted">
-        Schematic geometry is separate from the fetched backend resource snapshot. The API does not identify reading provenance, and the map does not receive live telemetry.
+        Schematic geometry is separate from fetched resource state. Persisted state events may update displayed fields; reading provenance is not provided, and raw telemetry is not shown.
       </p>
       {resourceSnapshot?.loading && resourceSnapshot.data && (
         <p role="status" className="mt-2 rounded-sm border border-port-cyan/30 bg-port-cyan/5 px-3 py-2 text-xs leading-5 text-port-text-secondary">

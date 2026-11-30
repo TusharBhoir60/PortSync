@@ -5,6 +5,7 @@ import { MobileTruckPicker } from './MobileTruckPicker'
 import { EquipmentDetailDrawer } from './EquipmentDetailDrawer'
 import type { EquipmentControl, EquipmentSelection } from './equipmentSelection'
 import { isCompleteResourcePage, resolveEquipmentResource, type EquipmentResourceState, type ResourceSnapshot, type SchematicResourceId } from './resourceMapping'
+import type { ResourceStreamStatus } from '../../hooks/useResourceStateStream'
 import {
   INITIAL_TERMINAL_VIEWPORT,
   MAX_TERMINAL_ZOOM,
@@ -325,7 +326,7 @@ function distance(first: TerminalPoint, second: TerminalPoint): number {
   return Math.hypot(first.x - second.x, first.y - second.y)
 }
 
-function resourceSnapshotMessage(snapshot: ResourceSnapshot | undefined, mappedCount: number): string {
+function resourceSnapshotMessage(snapshot: ResourceSnapshot | undefined, mappedCount: number, connectionStatus: ResourceStreamStatus): string {
   if (!snapshot) return 'Resource records are not connected to this map.'
   if (!snapshot.data) {
     if (snapshot.loading) return 'Loading crane and truck resource records…'
@@ -340,10 +341,19 @@ function resourceSnapshotMessage(snapshot: ResourceSnapshot | undefined, mappedC
   }
   if (snapshot.loading) return 'Refreshing resource snapshot. Showing previously fetched records until it completes.'
   if (snapshot.error) return 'Resource refresh failed. Showing the previous fetched resource snapshot.'
-  return `Fetched Resource API snapshot: ${mappedCount} of 20 schematic cranes and trucks are mapped. The API does not identify reading provenance; this is not live telemetry.`
+  const streamNote = connectionStatus === 'live'
+    ? 'Persisted resource state may update over the authenticated event stream.'
+    : `Resource event stream is ${connectionStatus}; values remain the last fetched or received persisted state.`
+  return `Fetched Resource API snapshot: ${mappedCount} of 20 schematic cranes and trucks are mapped. ${streamNote} Reading provenance is not provided; raw live telemetry is not shown.`
 }
 
-export function TerminalMap({ resourceSnapshot }: { resourceSnapshot?: ResourceSnapshot }) {
+export function TerminalMap({
+  resourceSnapshot,
+  resourceConnectionStatus = 'disconnected',
+}: {
+  resourceSnapshot?: ResourceSnapshot
+  resourceConnectionStatus?: ResourceStreamStatus
+}) {
   const id = useId()
   const clipId = `terminal-map-clip-${id.replaceAll(':', '')}`
   const titleId = `terminal-map-title-${id}`
@@ -569,7 +579,7 @@ export function TerminalMap({ resourceSnapshot }: { resourceSnapshot?: ResourceS
         onWheel={handleWheel}
       >
         <title id={titleId}>PortSync schematic terminal layout</title>
-        <desc id={descriptionId}>A planned schematic terminal plane with a defined boundary, four yard zones containing outlined storage blocks and rows of schematic capacity slots, central access aisles, quay, harbor water, berth regions BERTH-01 through BERTH-04, one generic schematic vessel, selectable schematic cranes CRANE-01 through CRANE-04, and selectable schematic trucks TRUCK-01 through TRUCK-16 in circulation lanes. Coordinates and truck positions are not georeferenced or live. Yard slots do not represent container inventory or occupancy. Equipment status, when available, comes from a fetched Resource API snapshot; source provenance is not provided and the values are not live telemetry. Use the viewport controls, Control or Command with the mouse wheel, pointer drag, or a two-finger pinch to inspect the unchanged schematic layout. No live visit, berth assignment, equipment movement, or job assignment is shown.</desc>
+        <desc id={descriptionId}>A planned schematic terminal plane with a defined boundary, four yard zones containing outlined storage blocks and rows of schematic capacity slots, central access aisles, quay, harbor water, berth regions BERTH-01 through BERTH-04, one generic schematic vessel, selectable schematic cranes CRANE-01 through CRANE-04, and selectable schematic trucks TRUCK-01 through TRUCK-16 in circulation lanes. Coordinates and truck positions are not georeferenced or live. Yard slots do not represent container inventory or occupancy. Equipment state comes from the fetched Resource API snapshot and authenticated persisted-state events when available; source provenance is not provided, and this is not live telemetry. Raw telemetry is not displayed. Use the viewport controls, Control or Command with the mouse wheel, pointer drag, or a two-finger pinch to inspect the unchanged schematic layout. No live visit, berth assignment, equipment movement, or job assignment is shown.</desc>
         <defs>
           <clipPath id={clipId}>
             <rect x="0" y="0" width={TERMINAL_VIEW_WIDTH} height={TERMINAL_VIEW_HEIGHT} />
@@ -590,8 +600,17 @@ export function TerminalMap({ resourceSnapshot }: { resourceSnapshot?: ResourceS
       </svg>
       <div className="flex min-w-0 flex-col gap-2 border-t border-port-border bg-port-secondary px-3 py-2 sm:flex-row sm:items-center sm:justify-between sm:px-4">
         <p aria-live="polite" className="min-w-0 break-words text-xs leading-5 text-port-muted">
-          {resourceSnapshotMessage(resourceSnapshot, mappedResourceCount)}
+          {resourceSnapshotMessage(resourceSnapshot, mappedResourceCount, resourceConnectionStatus)}
         </p>
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
+          <p
+            aria-live="polite"
+            aria-label="Resource event stream connection status"
+            data-resource-connection-status={resourceConnectionStatus}
+            className={`text-xs font-semibold ${resourceConnectionStatus === 'live' ? 'text-port-teal' : 'text-port-muted'}`}
+          >
+            Resource events: {resourceConnectionStatus[0].toUpperCase() + resourceConnectionStatus.slice(1)}
+          </p>
         {resourceSnapshot && (
           <button
             type="button"
@@ -603,6 +622,7 @@ export function TerminalMap({ resourceSnapshot }: { resourceSnapshot?: ResourceS
             {resourceSnapshot.loading ? 'Refreshing…' : 'Refresh resources'}
           </button>
         )}
+        </div>
       </div>
       <div aria-label="Terminal map viewport controls" className="flex flex-wrap items-center gap-2 border-t border-port-border bg-port-secondary px-3 py-2 sm:px-4">
         <button

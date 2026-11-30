@@ -1,3 +1,5 @@
+from datetime import datetime, timezone
+
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response, status
 from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
@@ -6,6 +8,8 @@ from sqlalchemy.orm import Session
 from app.api.dependencies import get_current_user, get_db, require_roles
 from app.core.events import record_event
 from app.models import Command, Compatibility, Dispatch, Reservation, Resource, Telemetry, User
+from app.realtime.contracts import ResourceStateEvent
+from app.realtime.publisher import publish_resource_state_event
 from app.schemas.common import Page
 from app.schemas.entities import ResourceCreate, ResourceRead, ResourceStatus, ResourceType, ResourceUpdate
 
@@ -107,7 +111,14 @@ async def update_resource(
                 detail={"code": "STALE_VERSION", "message": "Resource changed since it was read", "details": {"current_version": resource.version}},
             )
         changes = payload.model_dump(exclude_unset=True)
+        state_delta = {}
         for field, value in changes.items():
+            previous = getattr(resource, field)
+            if previous != value:
+                if field in {"fuel_pct", "health_pct"} and value is not None:
+                    state_delta[field] = float(value)
+                else:
+                    state_delta[field] = value
             setattr(resource, field, value)
         resource.version += 1
         record_event(
@@ -118,7 +129,20 @@ async def update_resource(
             actor=actor,
             details={"fields": sorted(changes)},
         )
+        event_to_publish = (
+            ResourceStateEvent.create(
+                resource_id=resource.id,
+                resource_type=resource.type,
+                version=resource.version,
+                state=state_delta,
+                ts=datetime.now(timezone.utc),
+            )
+            if state_delta
+            else None
+        )
         db.commit()
+        if event_to_publish is not None:
+            publish_resource_state_event(event_to_publish)
         response.headers["ETag"] = f'"{resource.version}"'
         return resource
     except IntegrityError as exc:

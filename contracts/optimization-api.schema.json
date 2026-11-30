@@ -1,0 +1,290 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://portsync.local/contracts/optimization-api.schema.json",
+  "title": "PortSync optimization proposal API contract",
+  "description": "HTTP request and response contract for POST /api/operations/scheduling/optimization, schema version 1.0. The request selects authoritative records; it never supplies or overrides snapshot state.",
+  "$defs": {
+    "timestamp": {
+      "type": "string",
+      "format": "date-time",
+      "description": "ISO 8601 timestamp with an explicit UTC offset; the server normalizes it to UTC."
+    },
+    "horizon": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["starts_at", "ends_at"],
+      "properties": {
+        "starts_at": { "$ref": "#/$defs/timestamp" },
+        "ends_at": { "$ref": "#/$defs/timestamp" }
+      },
+      "description": "UTC-normalized half-open scheduling interval [starts_at, ends_at). starts_at must precede ends_at; API validation limits the span to seven days."
+    },
+    "solverConfiguration": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "max_time_seconds": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 5,
+          "default": 2,
+          "description": "One overall budget shared across solver input validation, model construction and all sequential CP-SAT stages."
+        },
+        "max_jobs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 32,
+          "default": 32
+        },
+        "random_seed": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647,
+          "default": 0
+        },
+        "num_search_workers": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 8,
+          "default": 1
+        }
+      },
+      "description": "API limits: total solver budget is at most five seconds (default two), matching a bounded synchronous request."
+    },
+    "effectiveSolverConfiguration": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["max_time_seconds", "max_jobs", "random_seed", "num_search_workers"],
+      "properties": {
+        "max_time_seconds": { "type": "number", "exclusiveMinimum": 0, "maximum": 5 },
+        "max_jobs": { "type": "integer", "minimum": 1, "maximum": 32 },
+        "random_seed": { "type": "integer", "minimum": 0, "maximum": 2147483647 },
+        "num_search_workers": { "type": "integer", "minimum": 1, "maximum": 8 }
+      }
+    },
+    "objectiveRequestConfiguration": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["primary"],
+      "properties": {
+        "primary": { "const": "MINIMIZE_UNASSIGNED_JOBS" },
+        "minimize_resource_idle_time": {
+          "type": "boolean",
+          "default": false,
+          "description": "The current solver reports this stage as skipped because approved operating-window and idle-time semantics are absent."
+        }
+      },
+      "description": "Soft-deadline policy references are deliberately not accepted by this API. The idle-time objective is currently skipped by the solver."
+    },
+    "objectiveResponseConfiguration": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["primary", "soft_deadline_policy", "minimize_resource_idle_time"],
+      "properties": {
+        "primary": { "const": "MINIMIZE_UNASSIGNED_JOBS" },
+        "soft_deadline_policy": { "const": null },
+        "minimize_resource_idle_time": { "type": "boolean" }
+      }
+    },
+    "objectiveStage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["stage", "requested", "solver_status", "objective_value", "best_bound", "elapsed_ms", "model_validation_ms", "remaining_budget_ms", "skipped_reason"],
+      "properties": {
+        "stage": { "enum": ["MINIMIZE_UNASSIGNED_JOBS", "MINIMIZE_TOTAL_TARDINESS", "MINIMIZE_RESOURCE_IDLE_TIME"] },
+        "requested": { "type": "boolean" },
+        "solver_status": { "type": ["string", "null"], "enum": ["OPTIMAL", "FEASIBLE", "INFEASIBLE", "UNKNOWN", null] },
+        "objective_value": { "type": ["integer", "null"] },
+        "best_bound": { "type": ["integer", "number", "null"] },
+        "elapsed_ms": { "type": ["number", "null"], "minimum": 0 },
+        "model_validation_ms": { "type": ["number", "null"], "minimum": 0 },
+        "remaining_budget_ms": { "type": ["number", "null"], "minimum": 0 },
+        "skipped_reason": { "type": ["string", "null"] }
+      }
+    },
+    "assignment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["job_id", "resource_id", "starts_at", "ends_at", "duration_profile_id", "duration_profile_version"],
+      "properties": {
+        "job_id": { "type": "integer", "minimum": 1 },
+        "resource_id": { "type": "string", "minLength": 1 },
+        "starts_at": { "$ref": "#/$defs/timestamp" },
+        "ends_at": { "$ref": "#/$defs/timestamp" },
+        "duration_profile_id": { "type": "integer", "minimum": 1 },
+        "duration_profile_version": { "type": "integer", "minimum": 1 }
+      },
+      "description": "A proposed single-resource interval only. It is neither persisted nor approved."
+    },
+    "unassignedJob": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["job_id", "reason"],
+      "properties": {
+        "job_id": { "type": "integer", "minimum": 1 },
+        "reason": { "type": "string", "minLength": 1 }
+      }
+    },
+    "excludedJob": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["job_id", "reasons", "validation_status"],
+      "properties": {
+        "job_id": { "type": "integer", "minimum": 1 },
+        "reasons": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+        "validation_status": { "enum": ["INELIGIBLE", "INDETERMINATE", "UNSUPPORTED"] }
+      }
+    },
+    "validationFinding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code", "message", "job_id", "resource_id"],
+      "properties": {
+        "code": { "type": "string" },
+        "message": { "type": "string" },
+        "job_id": { "type": ["integer", "null"], "minimum": 1 },
+        "resource_id": { "type": ["string", "null"] }
+      }
+    },
+    "objectiveMetrics": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["eligible_job_count", "assigned_count", "unassigned_count", "total_tardiness_seconds", "tardiness_objective_value", "resource_idle_time_value", "objective_bound", "primary_objective_bound", "deadline_objective_policy", "deadline_policy_approval_reference", "deadline_policy_approval_verified"],
+      "properties": {
+        "eligible_job_count": { "type": ["integer", "null"], "minimum": 0 },
+        "assigned_count": { "type": ["integer", "null"], "minimum": 0 },
+        "unassigned_count": { "type": ["integer", "null"], "minimum": 0 },
+        "total_tardiness_seconds": { "type": ["integer", "null"], "minimum": 0 },
+        "tardiness_objective_value": { "type": ["integer", "null"], "minimum": 0 },
+        "resource_idle_time_value": { "type": ["integer", "number", "null"], "minimum": 0 },
+        "objective_bound": { "type": ["integer", "number", "null"] },
+        "primary_objective_bound": { "type": ["integer", "number", "null"] },
+        "deadline_objective_policy": { "type": ["string", "null"] },
+        "deadline_policy_approval_reference": { "type": ["string", "null"] },
+        "deadline_policy_approval_verified": { "type": "boolean", "const": false }
+      }
+    },
+    "solverMetadata": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["ortools_version", "configured_limit_ms", "request_elapsed_ms", "elapsed_ms", "solver_elapsed_ms", "model_build_elapsed_ms", "model_validation_elapsed_ms", "validation_elapsed_ms", "snapshot_preparation_ms", "num_search_workers", "random_seed", "max_jobs", "input_provenance"],
+      "properties": {
+        "ortools_version": { "type": "string" },
+        "configured_limit_ms": { "type": "integer", "minimum": 1 },
+        "request_elapsed_ms": { "type": "number", "minimum": 0, "description": "Optimization route handler time after authentication and request validation, excluding response serialization and network delivery." },
+        "elapsed_ms": { "type": "number", "minimum": 0, "description": "Elapsed time inside the CP-SAT service, including model construction and result validation." },
+        "solver_elapsed_ms": { "type": "number", "minimum": 0, "description": "Sum of CP-SAT search-call durations across requested objective stages." },
+        "model_build_elapsed_ms": { "type": "number", "minimum": 0 },
+        "model_validation_elapsed_ms": { "type": "number", "minimum": 0 },
+        "validation_elapsed_ms": { "type": "number", "minimum": 0 },
+        "snapshot_preparation_ms": { "type": ["number", "null"], "minimum": 0 },
+        "num_search_workers": { "type": "integer", "minimum": 1, "maximum": 8 },
+        "random_seed": { "type": "integer", "minimum": 0, "maximum": 2147483647 },
+        "max_jobs": { "type": "integer", "minimum": 1, "maximum": 32 },
+        "input_provenance": { "const": "OPERATIONAL_SNAPSHOT" }
+      }
+    },
+    "validationResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "findings"],
+      "properties": {
+        "status": { "enum": ["VALID", "NOT_RUN"] },
+        "findings": { "type": "array", "items": { "$ref": "#/$defs/validationFinding" } }
+      }
+    },
+    "optimizationRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema_version", "job_ids", "horizon", "solver_configuration", "objective_configuration"],
+      "properties": {
+        "schema_version": { "const": "1.0" },
+        "job_ids": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 32,
+          "uniqueItems": true,
+          "items": { "type": "integer", "minimum": 1 },
+          "description": "Selects persisted job records only. Missing or ineligible IDs are reported as exclusions; no job fields or solver variables are client supplied."
+        },
+        "horizon": { "$ref": "#/$defs/horizon" },
+        "solver_configuration": { "$ref": "#/$defs/solverConfiguration" },
+        "objective_configuration": { "$ref": "#/$defs/objectiveRequestConfiguration" }
+      }
+    },
+    "optimizationResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema_version", "outcome", "result_status", "solver_status", "execution_feasibility", "data_snapshot_at", "horizon", "assignments", "unassigned_jobs", "excluded_jobs", "objective_value", "objective_configuration", "objective_stages", "lexicographic_optimality_established", "objective_metrics", "solver_configuration", "solver_metadata", "unresolved_constraints", "validation"],
+      "properties": {
+        "schema_version": { "const": "1.0" },
+        "outcome": { "enum": ["SOLVER_RESULT", "NO_ELIGIBLE_JOBS"] },
+        "result_status": { "enum": ["PROPOSAL", "NO_SOLUTION", "NO_ELIGIBLE_JOBS"] },
+        "solver_status": { "enum": ["OPTIMAL", "FEASIBLE", "INFEASIBLE", "UNKNOWN", "NOT_RUN"] },
+        "execution_feasibility": { "const": "NOT_EVALUATED" },
+        "data_snapshot_at": { "$ref": "#/$defs/timestamp" },
+        "horizon": { "$ref": "#/$defs/horizon" },
+        "assignments": { "type": "array", "items": { "$ref": "#/$defs/assignment" } },
+        "unassigned_jobs": { "type": "array", "items": { "$ref": "#/$defs/unassignedJob" } },
+        "excluded_jobs": { "type": "array", "items": { "$ref": "#/$defs/excludedJob" } },
+        "objective_value": { "type": ["integer", "null"] },
+        "objective_configuration": { "$ref": "#/$defs/objectiveResponseConfiguration" },
+        "objective_stages": { "type": "array", "items": { "$ref": "#/$defs/objectiveStage" } },
+        "lexicographic_optimality_established": { "type": "boolean" },
+        "objective_metrics": { "$ref": "#/$defs/objectiveMetrics" },
+        "solver_configuration": { "$ref": "#/$defs/effectiveSolverConfiguration" },
+        "solver_metadata": { "$ref": "#/$defs/solverMetadata" },
+        "unresolved_constraints": { "type": "array", "items": { "type": "string" } },
+        "validation": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["status", "findings"],
+          "properties": {
+            "status": { "enum": ["VALID", "NOT_RUN"] },
+            "findings": { "type": "array", "items": { "$ref": "#/$defs/validationFinding" } }
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "outcome": { "const": "NO_ELIGIBLE_JOBS" } }, "required": ["outcome"] },
+          "then": {
+            "properties": {
+              "result_status": { "const": "NO_ELIGIBLE_JOBS" },
+              "solver_status": { "const": "NOT_RUN" },
+              "assignments": { "maxItems": 0 },
+              "unassigned_jobs": { "maxItems": 0 },
+              "excluded_jobs": { "minItems": 1 },
+              "objective_stages": { "maxItems": 0 },
+              "lexicographic_optimality_established": { "const": false },
+              "objective_metrics": {
+                "properties": {
+                  "eligible_job_count": { "const": 0 },
+                  "assigned_count": { "const": 0 },
+                  "unassigned_count": { "const": 0 }
+                }
+              },
+              "validation": { "properties": { "status": { "const": "NOT_RUN" } } }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "outcome": { "const": "SOLVER_RESULT" } }, "required": ["outcome"] },
+          "then": {
+            "properties": {
+              "result_status": { "enum": ["PROPOSAL", "NO_SOLUTION"] },
+              "solver_status": { "enum": ["OPTIMAL", "FEASIBLE", "INFEASIBLE", "UNKNOWN"] },
+              "validation": { "properties": { "status": { "const": "VALID" } } }
+            }
+          }
+        }
+      ],
+      "description": "A no-eligible response is an API-level short circuit; it does not claim an empty CP-SAT model was optimal. Solver results preserve the engine status and independent validation outcome."
+    }
+  },
+  "oneOf": [
+    { "$ref": "#/$defs/optimizationRequest" },
+    { "$ref": "#/$defs/optimizationResponse" }
+  ],
+  "$comment": "The FastAPI route is the runtime implementation; generated OpenAPI is available at /openapi.json."
+}

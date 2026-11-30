@@ -70,6 +70,14 @@ class TokenResponse(BaseModel):
     expires_in: int
 
 
+class CurrentUserRead(BaseModel):
+    """Minimal authenticated identity returned to the frontend."""
+
+    id: int
+    name: str
+    role: UserRole
+
+
 class ResourceCreate(BaseModel):
     id: str = Field(min_length=1, max_length=64, pattern=r"^[A-Za-z0-9][A-Za-z0-9_-]*$")
     type: ResourceType

@@ -8,6 +8,7 @@ import { listEvents } from '../api/services/events'
 import { KpiCard, type KpiCardProps } from '../components/KpiCard'
 import { TerminalMap } from '../components/terminal/TerminalMap'
 import { useApiQuery } from '../hooks/useApiQuery'
+import { useResourceStateStream } from '../hooks/useResourceStateStream'
 import { formatLocalDateTime } from '../utils/dateTime'
 import type { ApiQueryState } from '../hooks/useApiQuery'
 import type { JobStatus, OperationalEvent, OperationalJob, Page, PortResource, ResourceStatus, VesselVisit, VisitStatus } from '../types/api'
@@ -413,6 +414,7 @@ export function OperationsCenter() {
     listEvents({ page: 1, page_size: ACTIVITY_PAGE_SIZE }, { signal }), [])
 
   const resources = useApiQuery(loadResources)
+  const resourceStream = useResourceStateStream(resources)
   const visits = useApiQuery(loadVisits)
   const jobs = useApiQuery(loadJobs)
   const events = useApiQuery(loadEvents)
@@ -431,13 +433,13 @@ export function OperationsCenter() {
         <div>
           <p className="text-[0.68rem] font-semibold uppercase tracking-[0.2em] text-port-teal">Digital twin foundation</p>
           <h2 id="terminal-layout-heading" className="mt-1 text-lg font-semibold tracking-tight text-white">Terminal schematic</h2>
-          <p className="mt-2 text-sm leading-6 text-port-text-secondary">Equipment colors and details use the fetched Resource API snapshot; the API does not identify reading provenance. Schematic layout positions remain fixed and are not georeferenced or live; this view does not stream telemetry.</p>
+          <p className="mt-2 text-sm leading-6 text-port-text-secondary">Equipment state starts from the Resource API and may receive persisted resource-state updates over the authenticated event stream. Reading provenance is not provided; raw telemetry is not displayed. Schematic layout positions remain fixed, not georeferenced or live.</p>
         </div>
-        <TerminalMap resourceSnapshot={resources} />
+        <TerminalMap resourceSnapshot={resourceStream.snapshot} resourceConnectionStatus={resourceStream.status} />
       </section>
 
       <div className="grid min-w-0 gap-5 xl:grid-cols-2">
-        <ResourceStatusSection data={resources.data} loading={resources.loading} error={resources.error} onRetry={resources.refetch} />
+        <ResourceStatusSection data={resources.data} loading={resources.loading} error={resources.error} onRetry={resourceStream.snapshot.refetch} />
         <VesselActivity data={visits.data} loading={visits.loading} error={visits.error} onRetry={visits.refetch} />
         <JobActivity data={jobs.data} loading={jobs.loading} error={jobs.error} onRetry={jobs.refetch} />
         <RecentEvents data={events.data} loading={events.loading} error={events.error} onRetry={events.refetch} />

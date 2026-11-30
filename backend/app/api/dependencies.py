@@ -1,11 +1,13 @@
 from collections.abc import Generator
+from contextlib import contextmanager
 from typing import Callable
 
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from app.core.database import get_session_factory
+from app.core.database import get_engine, get_session_factory
 from app.core.security import decode_access_token
 from app.models import User
 
@@ -20,6 +22,25 @@ def get_db() -> Generator[Session, None, None]:
         session.close()
 
 
+@contextmanager
+def read_only_repeatable_read_session() -> Generator[Session, None, None]:
+    """Own and close one read-only repeatable-read database snapshot."""
+    connection = get_engine().connect().execution_options(isolation_level="REPEATABLE READ")
+    session = Session(bind=connection, autoflush=False, expire_on_commit=False)
+    try:
+        session.execute(text("SET TRANSACTION READ ONLY"))
+        yield session
+    finally:
+        session.close()
+        connection.close()
+
+
+def get_repeatable_read_db() -> Generator[Session, None, None]:
+    """FastAPI dependency preserving the shared snapshot-session lifecycle."""
+    with read_only_repeatable_read_session() as session:
+        yield session
+
+
 def get_current_user(
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
     db: Session = Depends(get_db),
@@ -31,11 +52,17 @@ def get_current_user(
     )
     if credentials is None:
         raise unauthorized
-    user_id = decode_access_token(credentials.credentials)
-    user = db.get(User, user_id) if user_id is not None else None
-    if user is None or not user.active:
+    user = resolve_access_token(credentials.credentials, db)
+    if user is None:
         raise unauthorized
     return user
+
+
+def resolve_access_token(token: str, db: Session) -> User | None:
+    """Resolve the existing signed access token and require an active account."""
+    user_id = decode_access_token(token)
+    user = db.get(User, user_id) if user_id is not None else None
+    return user if user is not None and user.active else None
 
 
 def require_roles(*roles: str) -> Callable[..., User]:

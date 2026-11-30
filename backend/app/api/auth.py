@@ -1,13 +1,19 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
-from app.api.dependencies import get_db
+from app.api.dependencies import get_current_user, get_db
 from app.core.config import get_settings
 from app.core.security import create_access_token, verify_password
 from app.models import User
-from app.schemas.entities import LoginRequest, TokenResponse
+from app.schemas.entities import CurrentUserRead, LoginRequest, TokenResponse
 
 router = APIRouter(prefix="/auth", tags=["authentication"])
+
+
+@router.get("/me", response_model=CurrentUserRead)
+async def current_user(user: User = Depends(get_current_user)) -> CurrentUserRead:
+    """Return the verified, active user represented by the bearer token."""
+    return CurrentUserRead(id=user.id, name=user.name, role=user.role)
 
 
 @router.post("/login", response_model=TokenResponse)

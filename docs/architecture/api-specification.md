@@ -21,6 +21,7 @@ The Milestone 3, Phase 3.3 audit of implemented identity and authorization behav
 | Method | Path | Purpose | Notes |
 |---|---|---|---|
 | `POST` | `/api/auth/login` | Sign in. | Request/session/refresh/logout semantics unspecified. |
+| `GET` | `/api/auth/me` | Return the authenticated user's current identity. | Requires an active bearer-authenticated user; returns only `id`, `name`, and verified database `role`. Missing, invalid, expired, or inactive-user tokens return `401`. |
 | `GET`, `POST` | `/api/users` | List/create users. | `ADMIN`; list supports pagination/search. |
 | `PATCH` | `/api/users/{id}` | Update user. | Admin scope assumed. |
 | `GET`, `POST` | `/api/vessels` | List/register vessels. | Port operator write scope. |
@@ -53,14 +54,31 @@ The Milestone 3, Phase 3.3 audit of implemented identity and authorization behav
 | `GET` | `/api/kpis` | Read aggregate KPIs. | Time range/sample count/source label required. |
 | `GET` | `/api/events` | Read event history. | Authenticated; paginated and filterable by entity and event type. |
 | `GET` | `/api/telemetry` | Read telemetry. | Filters/range/pagination unresolved. |
+| `POST` | `/api/operations/validate` | Validate a bounded read-only set of operational references/proposed assignments. | Requires an active authenticated user; no records are created or changed. |
+| `POST` | `/api/operations/scheduling/edf` | Return a bounded deterministic EDF priority ordering. | Active-user authenticated; read-only; does not persist a plan or assert execution feasibility. |
+| `GET`, `POST`, `PATCH` | `/api/operations/scheduling/capabilities` | Manage role/capability catalog. | Authenticated read; `ADMIN` write. |
+| `GET`, `POST`, `DELETE` | `/api/resources/{id}/capabilities` | Read, link or revoke resource capabilities with effective periods. | Authenticated read; `ADMIN` write. |
+| `GET`, `POST`, `DELETE` | `/api/jobs/{id}/resource-requirements` | Read or manage job role/capability requirements. | `PORT_OPERATOR` write; requires current job `If-Match`; updates Job.version. Multi-role rows are representable but eligibility excludes them in M4.3. |
+| `GET`, `POST` | `/api/operations/scheduling/duration-profiles` | Read approved profiles or create a draft profile version. | Authenticated reads expose approved only; `ADMIN` can inspect drafts and create. Approval/revocation uses explicit subroutes. |
+| `GET`, `POST` | `/api/resources/{id}/availability-windows` | Read or declare resource available, maintenance or unavailable periods. | Authenticated read; `ADMIN` write; active windows cannot overlap. |
+| `POST` | `/api/operations/scheduling/eligibility` | Classify bounded jobs and list individually viable resource options. | Authenticated, repeatable-read, read-only preflight; not a joint schedule or assignment. |
+| `POST` | `/api/operations/scheduling/optimization` | Request a bounded CP-SAT proposal over selected persisted jobs. | Requires exact `PORT_OPERATOR`; 32 jobs, seven-day horizon, two-second default/five-second maximum; read-only repeatable-read snapshot; API schema in `contracts/optimization-api.schema.json`. Returns proposals only and always reports execution feasibility as `NOT_EVALUATED`. |
 
-## WebSocket `/ws`
+## Operational validation preview
 
-Authenticated messages use envelope `{"type":"...","ts":"...","data":{}}`.
+`POST /api/operations/validate` accepts at most 100 total items across resource, visit, container and job references, proposed yard-slot assignments, reservation intervals, and dispatch bay selections. Reservation intervals are timezone-aware, finite by construction, and half-open `[starts_at, ends_at)`. The response contains `valid` (`true`, `false`, or `null`), status (`VALID`, `INVALID`, `INDETERMINATE`), structured findings, assessed rule identifiers, and constraints explicitly not assessed. `INDETERMINATE` means no known violation was found but at least one applicable rule lacks an approved representation; it must not be treated as an approval or reservation.
 
-Documented event types: `resource.updated`, `job.updated`, `container.updated`, `yard.updated`, `plan.updated`, `command.updated`, `simulation.updated`, `alert.raised`, `alert.cleared`.
+The service checks resource existence/status, visit and container/job references, canceled/completed reservation owners, persisted active-reservation overlap, overlap among proposed reservations, current yard occupancy/capacity, and the existing RAIL-to-RAIL_BAY constraint. It does not write operational records or events. Authentication follows the existing global read policy for active users; no new role mapping is introduced.
 
-Messages are notifications, not the authority for current state. Reconnect behavior is REST reload. Ordering guarantees, replay cursor, heartbeat, backpressure and per-role filtering are unspecified.
+Known unsupported checks are reported rather than guessed: job dependencies/sequencing, job/resource type compatibility and full release/deadline feasibility; container/yard-slot size/type compatibility; resource-pair compatibility (pair direction and JSON limits are undefined); visit/resource type compatibility, berth timing, reservation duration and ETA/departure window semantics; ROAD bay requirements and dispatch resource time occupancy; equipment freshness thresholds and health/fuel cutoffs. These require contract or product decisions before they can be enforced.
+
+The EDF preview accepts up to 100 requested job IDs and sorts eligible records by `deadline_at` ascending, then stable numeric `job_id` ascending. The current `Job` schema has no creation timestamp or priority field. For this ordering-only endpoint, only `PENDING` jobs with `ready_at` set are included; other statuses remain unchanged and are returned with per-job exclusion reasons and related validation findings. The shared operational validator runs first. Its known note that job dependencies are not represented is explicitly non-blocking only for producing a deadline priority order; any assignment or approval workflow must resolve applicable validation rules separately. The response classifies ordering and validation completeness independently, exposes unresolved constraints, and always says execution feasibility is `NOT_EVALUATED`. Scheduling data is read in one read-only PostgreSQL `REPEATABLE READ` snapshot and includes `data_snapshot_at`; later commits are not reflected, so this endpoint is not an approval-time check.
+
+## WebSocket `/api/ws/resource-state`
+
+The current resource-state endpoint authenticates using the existing bearer token in the first JSON frame (`{"type":"authenticate","access_token":"..."}`), never as a URL parameter. It applies the REST resource-read policy: any active user with one of the five defined roles may subscribe; unknown roles are denied. After Redis confirms the subscription, the server sends `{"type":"connection.ready","schema_version":1}`.
+
+Resource state notifications use `{"type":"resource.updated","schema_version":1,"event_id":"UUID","ts":"UTC ISO 8601","data":{"resource_id":"...","resource_type":"...","version":1,"state":{...}}}`. The supported state delta fields are status, health percentage, fuel percentage and position; only changed fields are included. The publisher emits accepted telemetry fuel snapshot changes and changed ADMIN resource updates after PostgreSQL commit. Redis Pub/Sub is transient and best effort; clients reload authoritative state through REST after reconnect. There is no replay cursor, ordering guarantee, heartbeat, backpressure policy or per-resource filtering.
 
 ## MQTT contracts
 
@@ -92,6 +110,7 @@ Command JSON Schema is `portsync/contracts/command.schema.json`: `command_id` UU
 ## Implemented Milestone 2 foundation routes
 
 - `POST /api/auth/login` issues a signed, expiring bearer token. The first administrator is provisioned with `python -m app.create_admin`; there is no default credential.
+- `GET /api/auth/me` derives identity from the validated bearer token and active database user. Its response is exactly `{ "id": integer, "name": string, "role": UserRole }`; it does not expose email, active state, password hash, token claims, or credentials. Missing, invalid, expired, or inactive-user authentication returns the shared `401 UNAUTHENTICATED` envelope. The frontend uses this response as its only identity and role source; the endpoint does not create a new permission system.
 - `GET /api/resources` accepts `page` (default 1), `page_size` (default 20, max 100), `type`, `status`, and `search`. Its response includes `items`, `page`, `page_size`, and `total`.
 - Resource writes require `ADMIN`; resource reads require an authenticated active user. Update/delete use `If-Match` with the resource version; detail reads return that version in ETag.
 - `GET /api/events` accepts `page`, `page_size`, `entity_type`, `entity_id`, and `type`. Events have no update/delete endpoint.

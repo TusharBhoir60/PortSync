@@ -43,9 +43,11 @@ describe('read-only vessel pages', () => {
     clearAccessToken()
     setAccessToken('test-session-token')
     vi.stubGlobal('fetch', vi.fn((input: RequestInfo | URL) => Promise.resolve(
-      String(input).includes('/resources')
-        ? response({ items: [], page: 1, page_size: 1, total: 0 })
-        : response({ status: 'ok', services: { postgresql: 'ok', redis: 'ok', mqtt: 'ok' } }),
+      String(input).includes('/auth/me')
+        ? response({ id: 3, name: 'Test Operator', role: 'PORT_OPERATOR' })
+        : String(input).includes('/resources')
+          ? response({ items: [], page: 1, page_size: 1, total: 0 })
+          : response({ status: 'ok', services: { postgresql: 'ok', redis: 'ok', mqtt: 'ok' } }),
     )))
     vi.mocked(listVessels).mockReset()
     vi.mocked(getVessel).mockReset()
@@ -152,6 +154,7 @@ describe('read-only vessel pages', () => {
     vi.mocked(getVessel).mockImplementation((id, options) => apiRequest(`/vessels/${id}`, options))
     vi.mocked(fetch).mockImplementation((input) => {
       const url = String(input)
+      if (url.includes('/auth/me')) return Promise.resolve(response({ id: 1, name: 'Test Operator', role: 'PORT_OPERATOR' }))
       if (url.includes('/resources')) return Promise.resolve(response({ items: [], page: 1, page_size: 1, total: 0 }))
       if (url.includes('/vessels/29')) return Promise.resolve(response({ code: 'UNAUTHENTICATED', message: 'Expired', details: {} }, 401))
       if (url.includes('/health/ready')) return Promise.resolve(response({ status: 'ok', services: { postgresql: 'ok', redis: 'ok', mqtt: 'ok' } }))

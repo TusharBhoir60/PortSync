@@ -1,0 +1,98 @@
+import base64
+import hashlib
+import hmac
+import json
+import time
+from uuid import uuid4
+
+import anyio
+import httpx
+
+from app.core.config import get_settings
+from app.core.security import create_access_token, hash_password
+from app.main import app
+from app.models import User
+
+
+def request(method: str, path: str, **kwargs) -> httpx.Response:
+    async def call() -> httpx.Response:
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
+            return await client.request(method, path, **kwargs)
+    return anyio.run(call)
+
+
+def user(session, *, role="PORT_OPERATOR", active=True):
+    account = User(
+        name="Verified Port Operator",
+        email=f"current-user-{uuid4().hex}@example.test",
+        password_hash=hash_password("test-passphrase"),
+        role=role,
+        active=active,
+    )
+    session.add(account)
+    session.flush()
+    return account
+
+
+def expired_token(user_id: int) -> str:
+    payload = base64.urlsafe_b64encode(
+        json.dumps({"sub": user_id, "exp": int(time.time()) - 60}, separators=(",", ":")).encode()
+    ).rstrip(b"=").decode("ascii")
+    key = get_settings().auth_secret.get_secret_value().encode()
+    signature = hmac.new(key, payload.encode(), hashlib.sha256).digest()
+    encoded_signature = base64.urlsafe_b64encode(signature).rstrip(b"=").decode("ascii")
+    return f"{payload}.{encoded_signature}"
+
+
+def test_current_user_returns_only_verified_identity_and_role(override_db):
+    account = user(override_db, role="PORT_OPERATOR")
+    token, _ = create_access_token(account.id)
+
+    response = request("GET", "/api/auth/me", headers={"Authorization": f"Bearer {token}"})
+
+    assert response.status_code == 200
+    assert response.json() == {"id": account.id, "name": account.name, "role": "PORT_OPERATOR"}
+    assert set(response.json()) == {"id", "name", "role"}
+    assert "password" not in response.text.lower()
+    assert "email" not in response.json()
+    assert "active" not in response.json()
+    assert token not in response.text
+
+
+def test_current_user_does_not_accept_client_identity_or_role_overrides(override_db):
+    operator = user(override_db, role="PORT_OPERATOR")
+    _other_user = user(override_db, role="ADMIN")
+    token, _ = create_access_token(operator.id)
+
+    response = request(
+        "GET",
+        f"/api/auth/me?user_id={_other_user.id}&role=ADMIN",
+        headers={"Authorization": f"Bearer {token}"},
+        json={"id": _other_user.id, "role": "ADMIN"},
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {"id": operator.id, "name": operator.name, "role": "PORT_OPERATOR"}
+
+
+def test_current_user_rejects_missing_invalid_and_expired_tokens(override_db):
+    account = user(override_db)
+    expired = expired_token(account.id)
+
+    missing = request("GET", "/api/auth/me")
+    invalid = request("GET", "/api/auth/me", headers={"Authorization": "Bearer invalid-token"})
+    expired_response = request("GET", "/api/auth/me", headers={"Authorization": f"Bearer {expired}"})
+
+    for response in (missing, invalid, expired_response):
+        assert response.status_code == 401
+        assert response.json()["code"] == "UNAUTHENTICATED"
+
+
+def test_current_user_rejects_inactive_accounts(override_db):
+    inactive = user(override_db, active=False)
+    token, _ = create_access_token(inactive.id)
+
+    response = request("GET", "/api/auth/me", headers={"Authorization": f"Bearer {token}"})
+
+    assert response.status_code == 401
+    assert response.json()["code"] == "UNAUTHENTICATED"

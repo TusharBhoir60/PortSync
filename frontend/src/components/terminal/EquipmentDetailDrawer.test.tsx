@@ -81,7 +81,7 @@ describe('equipment detail drawer', () => {
 
     const drawer = screen.getByRole('complementary', { name: 'CRANE-02' })
     expect(drawer).toHaveAttribute('aria-describedby')
-    expect(within(drawer).getByText(/separate from the fetched backend resource snapshot.*does not receive live telemetry/i)).toBeInTheDocument()
+    expect(within(drawer).getByText(/separate from fetched resource state.*raw telemetry is not shown/i)).toBeInTheDocument()
     expect(drawer).not.toHaveAttribute('aria-modal')
     expect(container.querySelector('.terminal-map-layout')).toHaveClass('xl:grid-cols-[minmax(0,1fr)_20rem]')
     expect(drawer).toHaveClass('min-w-0')

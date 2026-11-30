@@ -56,9 +56,11 @@ describe('read-only job pages', () => {
     clearAccessToken()
     setAccessToken('job-page-test-token')
     vi.stubGlobal('fetch', vi.fn((input: RequestInfo | URL) => Promise.resolve(
-      String(input).includes('/resources')
-        ? response({ items: [], page: 1, page_size: 1, total: 0 })
-        : response({ status: 'ok', services: { postgresql: 'ok', redis: 'ok', mqtt: 'ok' } }),
+      String(input).includes('/auth/me')
+        ? response({ id: 3, name: 'Test Operator', role: 'PORT_OPERATOR' })
+        : String(input).includes('/resources')
+          ? response({ items: [], page: 1, page_size: 1, total: 0 })
+          : response({ status: 'ok', services: { postgresql: 'ok', redis: 'ok', mqtt: 'ok' } }),
     )))
     vi.mocked(listJobs).mockReset().mockResolvedValue(page([]))
     vi.mocked(getJob).mockReset()

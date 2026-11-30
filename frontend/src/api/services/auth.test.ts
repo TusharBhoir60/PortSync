@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { apiRequest } from '../client'
-import { hasSession, login, logout } from './auth'
-import { clearAccessToken, getAccessToken } from '../tokenStore'
+import { getCurrentUser, hasSession, login, logout } from './auth'
+import { clearAccessToken, getAccessToken, setAccessToken } from '../tokenStore'
 
 function jsonResponse(payload: unknown): Response {
   return {
@@ -49,6 +49,26 @@ describe('auth service', () => {
     expect(hasSession()).toBe(false)
     expect(getAccessToken()).toBeNull()
     expect(fetch).toHaveBeenCalledOnce()
+  })
+
+  it('loads the verified current identity through the authenticated API client', async () => {
+    const identity = { id: 42, name: 'Verified Operator', role: 'PORT_OPERATOR' }
+    setAccessToken('opaque-test-token')
+    vi.mocked(fetch).mockResolvedValue(jsonResponse(identity))
+
+    await expect(getCurrentUser()).resolves.toEqual(identity)
+    expect(fetch).toHaveBeenLastCalledWith('/api/auth/me', expect.objectContaining({
+      method: 'GET',
+      headers: expect.any(Headers),
+    }))
+    const [, init] = vi.mocked(fetch).mock.calls.at(-1)!
+    expect(new Headers(init?.headers).get('authorization')).toBe('Bearer opaque-test-token')
+  })
+
+  it('rejects malformed or unsupported current-user responses', async () => {
+    setAccessToken('opaque-test-token')
+    vi.mocked(fetch).mockResolvedValue(jsonResponse({ id: 42, name: 'Operator', role: 'UNKNOWN' }))
+    await expect(getCurrentUser()).rejects.toMatchObject({ code: 'INVALID_IDENTITY_RESPONSE', status: 502 })
   })
 
   it('supports public requests without a token for login and health routes', async () => {
