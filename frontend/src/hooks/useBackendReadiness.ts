@@ -3,6 +3,8 @@ import { ApiError, apiRequest } from '../api/client'
 import type { BackendReadinessState, ReadinessResponse } from '../types/system'
 
 const initialState: BackendReadinessState = { connection: 'checking', readiness: null }
+const READINESS_POLL_INTERVAL_MS = 30_000
+const READINESS_REQUEST_TIMEOUT_MS = 5_000
 
 function isReadinessResponse(value: unknown): value is ReadinessResponse {
   if (typeof value !== 'object' || value === null) return false
@@ -23,19 +25,26 @@ export function useBackendReadiness(): BackendReadinessState {
   const [state, setState] = useState<BackendReadinessState>(initialState)
 
   useEffect(() => {
-    const controller = new AbortController()
+    let stopped = false
+    let timer: ReturnType<typeof setTimeout> | undefined
+    let controller: AbortController | undefined
 
-    apiRequest<unknown>('/health/ready', { signal: controller.signal, auth: false })
-      .then((result) => {
-        if (controller.signal.aborted) return
+    const checkReadiness = async () => {
+      controller = new AbortController()
+      try {
+        const result = await apiRequest<unknown>('/health/ready', {
+          signal: controller.signal,
+          timeoutMs: READINESS_REQUEST_TIMEOUT_MS,
+          auth: false,
+        })
+        if (stopped) return
         if (!isReadinessResponse(result)) {
           setState({ connection: 'unknown', readiness: null })
-          return
+        } else {
+          setState({ connection: result.status === 'ok' ? 'ready' : 'degraded', readiness: result })
         }
-        setState({ connection: result.status === 'ok' ? 'ready' : 'degraded', readiness: result })
-      })
-      .catch((error: unknown) => {
-        if (controller.signal.aborted) return
+      } catch (error: unknown) {
+        if (stopped) return
         const readiness = readinessFromError(error)
         if (readiness) {
           setState({ connection: 'degraded', readiness })
@@ -44,9 +53,20 @@ export function useBackendReadiness(): BackendReadinessState {
         } else {
           setState({ connection: 'unknown', readiness: null })
         }
-      })
+      } finally {
+        if (!stopped) {
+          timer = window.setTimeout(() => void checkReadiness(), READINESS_POLL_INTERVAL_MS)
+        }
+      }
+    }
 
-    return () => controller.abort()
+    void checkReadiness()
+
+    return () => {
+      stopped = true
+      if (timer !== undefined) window.clearTimeout(timer)
+      controller?.abort()
+    }
   }, [])
 
   return state
