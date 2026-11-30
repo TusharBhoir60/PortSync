@@ -1,5 +1,6 @@
 import { Navigate, Route, Routes, useOutletContext } from 'react-router-dom'
 import { AuthProvider } from './auth/AuthContext'
+import { useAuth } from './auth/AuthContext'
 import { AppLayout } from './components/AppLayout'
 import { ApiStatus } from './components/ApiStatus'
 import { RequireAuth } from './components/RequireAuth'
@@ -17,6 +18,7 @@ import { VesselDetailPage } from './pages/VesselDetailPage'
 import { VesselListPage } from './pages/VesselListPage'
 import { VisitDetailPage } from './pages/VisitDetailPage'
 import { VisitListPage } from './pages/VisitListPage'
+import { OptimizationWorkspace } from './pages/OptimizationWorkspace'
 import type { BackendReadinessState } from './types/system'
 
 function SystemPage() {
@@ -34,6 +36,17 @@ function SystemPage() {
 
 function NotFoundPage() {
   return <h2 className="text-2xl font-semibold text-white">Page not found</h2>
+}
+
+function PortOperatorOptimizationRoute() {
+  const { status, hasRole } = useAuth()
+  if (status !== 'authenticated') {
+    return <p role="status" className="p-6 text-port-text-secondary">Verifying your PortSync role…</p>
+  }
+  if (!hasRole('PORT_OPERATOR')) {
+    return <section role="alert" aria-labelledby="optimization-access-title" className="m-6 rounded-lg border border-port-critical bg-port-panel p-5"><h2 id="optimization-access-title" className="text-xl font-semibold text-white">Access denied</h2><p className="mt-2 text-sm text-port-text-secondary">The optimization workspace is available only to users with the verified PORT_OPERATOR role.</p></section>
+  }
+  return <OptimizationWorkspace />
 }
 
 export default function App() {
@@ -57,6 +70,7 @@ export default function App() {
             <Route path="jobs/:jobId" element={<JobDetailPage />} />
             <Route path="dispatches" element={<DispatchListPage />} />
             <Route path="dispatches/:dispatchId" element={<DispatchDetailPage />} />
+            <Route path="optimization" element={<PortOperatorOptimizationRoute />} />
             <Route path="*" element={<NotFoundPage />} />
           </Route>
         </Route>

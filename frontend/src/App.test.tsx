@@ -28,6 +28,7 @@ describe('authenticated foundation application shell', () => {
     setAccessToken('verified-by-test-backend')
     vi.stubGlobal('fetch', vi.fn((input: RequestInfo | URL) => {
       const url = String(input)
+      if (url.includes('/auth/me')) return Promise.resolve(response({ id: 7, name: 'Test Operator', role: 'PORT_OPERATOR' }))
       if (url.includes('/resources')) {
         return Promise.resolve(response({ items: [], page: 1, page_size: url.includes('page_size=100') ? 100 : 1, total: 0 }))
       }
@@ -85,23 +86,28 @@ describe('authenticated foundation application shell', () => {
     ['/dispatches', 'Dispatches'],
     ['/dispatches/DSP-01', 'Dispatch details'],
     ['/system', 'System'],
+    ['/optimization', 'Optimization proposal'],
   ])('resolves page context for %s', (path, title) => {
     expect(pageTitleForPath(path)).toBe(title)
   })
 
   it('shows an honest unreachable API state after a network failure', async () => {
-    vi.mocked(fetch).mockImplementation((input) => String(input).includes('/health/ready')
-      ? Promise.reject(new TypeError('network unavailable'))
-      : Promise.resolve(response({ items: [], page: 1, page_size: 5, total: 0 })))
+    vi.mocked(fetch).mockImplementation((input) => String(input).includes('/auth/me')
+      ? Promise.resolve(response({ id: 7, name: 'Test Operator', role: 'PORT_OPERATOR' }))
+      : String(input).includes('/health/ready')
+        ? Promise.reject(new TypeError('network unavailable'))
+        : Promise.resolve(response({ items: [], page: 1, page_size: 5, total: 0 })))
     render(<MemoryRouter><App /></MemoryRouter>)
 
     expect(await screen.findByRole('status', { name: 'Backend API readiness: Unreachable' })).toBeInTheDocument()
   })
 
   it('shows unknown when the health endpoint returns an unrecognized payload', async () => {
-    vi.mocked(fetch).mockImplementation((input) => String(input).includes('/health/ready')
-      ? Promise.resolve(response({ status: 'unknown', services: {} }))
-      : Promise.resolve(response({ items: [], page: 1, page_size: 5, total: 0 })))
+    vi.mocked(fetch).mockImplementation((input) => String(input).includes('/auth/me')
+      ? Promise.resolve(response({ id: 7, name: 'Test Operator', role: 'PORT_OPERATOR' }))
+      : String(input).includes('/health/ready')
+        ? Promise.resolve(response({ status: 'unknown', services: {} }))
+        : Promise.resolve(response({ items: [], page: 1, page_size: 5, total: 0 })))
     render(<MemoryRouter><App /></MemoryRouter>)
 
     expect(await screen.findByRole('status', { name: 'Backend API readiness: Unknown' })).toBeInTheDocument()
@@ -181,7 +187,9 @@ describe('authenticated foundation application shell', () => {
 
   it('keeps dependency details from the backend readiness error envelope', async () => {
     vi.mocked(fetch).mockImplementation((input) => Promise.resolve(
-      String(input).includes('/resources')
+      String(input).includes('/auth/me')
+        ? response({ id: 7, name: 'Test Operator', role: 'PORT_OPERATOR' })
+        : String(input).includes('/resources')
         ? response({ items: [], page: 1, page_size: 1, total: 0 })
         : String(input).includes('/visits')
           ? response({ items: [], page: 1, page_size: 5, total: 0 })
@@ -198,5 +206,50 @@ describe('authenticated foundation application shell', () => {
   it('shows an unknown route after session verification', async () => {
     render(<MemoryRouter initialEntries={['/missing']}><App /></MemoryRouter>)
     expect(await screen.findByRole('heading', { name: 'Page not found' })).toBeInTheDocument()
+  })
+
+  it('shows the optimization route and navigation to verified PORT_OPERATOR', async () => {
+    vi.mocked(fetch).mockImplementation((input) => {
+      if (String(input).includes('/auth/me')) return Promise.resolve(response({ id: 12, name: 'Verified operator', role: 'PORT_OPERATOR' }))
+      if (String(input).includes('/jobs')) return Promise.resolve(response({ items: [], page: 1, page_size: 100, total: 0 }))
+      return Promise.resolve(response(readiness()))
+    })
+    render(<MemoryRouter initialEntries={['/optimization']}><App /></MemoryRouter>)
+    expect(await screen.findByRole('heading', { name: 'Optimization proposal' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Optimization' })).toHaveAttribute('href', '/optimization')
+  })
+
+  it.each(['ADMIN', 'EQUIPMENT_OPERATOR', 'YARD_OPERATOR', 'CUSTOMS_DISPATCH'] as const)(
+    'hides optimization navigation and denies the route for verified %s identity', async (role) => {
+      vi.mocked(fetch).mockImplementation((input) => String(input).includes('/auth/me')
+        ? Promise.resolve(response({ id: 13, name: 'Verified user', role }))
+        : Promise.resolve(response({ items: [], page: 1, page_size: 100, total: 0 })))
+      render(<MemoryRouter initialEntries={['/optimization']}><App /></MemoryRouter>)
+      expect(await screen.findByRole('heading', { name: 'Access denied' })).toBeInTheDocument()
+      expect(screen.queryByRole('link', { name: 'Optimization' })).not.toBeInTheDocument()
+      expect(fetch).not.toHaveBeenCalledWith('/api/jobs', expect.anything())
+    },
+  )
+
+  it('does not render optimization while the current identity is loading', async () => {
+    let finish!: (value: Response) => void
+    vi.mocked(fetch).mockImplementation((input) => String(input).includes('/auth/me')
+      ? new Promise((resolve) => { finish = resolve })
+      : Promise.resolve(response({ items: [], page: 1, page_size: 100, total: 0 })))
+    render(<MemoryRouter initialEntries={['/optimization']}><App /></MemoryRouter>)
+    expect(screen.getByRole('status')).toHaveTextContent('Checking your PortSync session')
+    expect(screen.queryByRole('heading', { name: 'Optimization proposal' })).not.toBeInTheDocument()
+    finish(response({ id: 14, name: 'Operator', role: 'PORT_OPERATOR' }))
+    expect(await screen.findByRole('heading', { name: 'Optimization proposal' })).toBeInTheDocument()
+  })
+
+  it('does not expose optimization after current-user retrieval fails', async () => {
+    vi.mocked(fetch).mockImplementation((input) => String(input).includes('/auth/me')
+      ? Promise.reject(new TypeError('identity service unavailable'))
+      : Promise.resolve(response(readiness())))
+    render(<MemoryRouter initialEntries={['/optimization']}><App /></MemoryRouter>)
+    expect(await screen.findByRole('heading', { name: 'Session could not be verified' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Optimization proposal' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Optimization' })).not.toBeInTheDocument()
   })
 })

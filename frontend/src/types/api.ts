@@ -20,6 +20,12 @@ export interface PageParams {
 
 export type UserRole = 'ADMIN' | 'PORT_OPERATOR' | 'EQUIPMENT_OPERATOR' | 'YARD_OPERATOR' | 'CUSTOMS_DISPATCH'
 
+export interface CurrentUser {
+  id: number
+  name: string
+  role: UserRole
+}
+
 export interface LoginRequest {
   email: string
   password: string
@@ -150,6 +156,121 @@ export interface OperationalJob {
   completed_at: string | null
   status: JobStatus
   version: number
+}
+
+export interface SchedulingEligibilityItem {
+  job_id: number
+  status: 'ELIGIBLE' | 'INELIGIBLE' | 'INDETERMINATE'
+  reasons: string[]
+  requirement_role_count: number
+  candidate_resource_ids: string[]
+  duration_profile_id: number | null
+  duration_profile_version: number | null
+}
+
+export interface SchedulingEligibilityResponse {
+  data_snapshot_at: string
+  horizon_starts_at: string
+  horizon_ends_at: string
+  items: SchedulingEligibilityItem[]
+}
+
+export interface OptimizationRequest {
+  schema_version: '1.0'
+  job_ids: number[]
+  horizon: { starts_at: string; ends_at: string }
+  solver_configuration: {
+    max_time_seconds: number
+    max_jobs: number
+    random_seed: number
+    num_search_workers: number
+  }
+  objective_configuration: {
+    primary: 'MINIMIZE_UNASSIGNED_JOBS'
+    minimize_resource_idle_time: boolean
+  }
+}
+
+export interface OptimizationAssignment {
+  job_id: number
+  resource_id: string
+  starts_at: string
+  ends_at: string
+  duration_profile_id: number
+  duration_profile_version: number
+}
+
+export interface OptimizationExcludedJob {
+  job_id: number
+  reasons: string[]
+  validation_status: 'INELIGIBLE' | 'INDETERMINATE' | 'UNSUPPORTED'
+}
+
+export interface OptimizationObjectiveStage {
+  stage: 'MINIMIZE_UNASSIGNED_JOBS' | 'MINIMIZE_TOTAL_TARDINESS' | 'MINIMIZE_RESOURCE_IDLE_TIME'
+  requested: boolean
+  solver_status: 'OPTIMAL' | 'FEASIBLE' | 'INFEASIBLE' | 'UNKNOWN' | null
+  objective_value: number | null
+  best_bound: number | null
+  elapsed_ms: number | null
+  model_validation_ms: number | null
+  remaining_budget_ms: number | null
+  skipped_reason: string | null
+}
+
+export interface OptimizationApiResponse {
+  schema_version: '1.0'
+  outcome: 'SOLVER_RESULT' | 'NO_ELIGIBLE_JOBS'
+  result_status: 'PROPOSAL' | 'NO_SOLUTION' | 'NO_ELIGIBLE_JOBS'
+  solver_status: 'OPTIMAL' | 'FEASIBLE' | 'INFEASIBLE' | 'UNKNOWN' | 'NOT_RUN'
+  execution_feasibility: 'NOT_EVALUATED'
+  data_snapshot_at: string
+  horizon: { starts_at: string; ends_at: string }
+  assignments: OptimizationAssignment[]
+  unassigned_jobs: Array<{ job_id: number; reason: string }>
+  excluded_jobs: OptimizationExcludedJob[]
+  objective_value: number | null
+  objective_configuration: {
+    primary: 'MINIMIZE_UNASSIGNED_JOBS'
+    soft_deadline_policy: null
+    minimize_resource_idle_time: boolean
+  }
+  objective_stages: OptimizationObjectiveStage[]
+  lexicographic_optimality_established: boolean
+  objective_metrics: {
+    eligible_job_count: number | null
+    assigned_count: number | null
+    unassigned_count: number | null
+    total_tardiness_seconds: number | null
+    tardiness_objective_value: number | null
+    resource_idle_time_value: number | null
+    objective_bound: number | null
+    primary_objective_bound: number | null
+    deadline_objective_policy: string | null
+    deadline_policy_approval_reference: string | null
+    deadline_policy_approval_verified: false
+  }
+  solver_configuration: OptimizationRequest['solver_configuration']
+  solver_metadata: {
+    ortools_version: string
+    configured_limit_ms: number
+    request_elapsed_ms: number
+    elapsed_ms: number
+    solver_elapsed_ms: number
+    model_build_elapsed_ms: number
+    model_validation_elapsed_ms: number
+    validation_elapsed_ms: number
+    snapshot_preparation_ms: number | null
+    num_search_workers: number
+    random_seed: number
+    max_jobs: number
+    input_provenance: 'OPERATIONAL_SNAPSHOT'
+  }
+  unresolved_constraints: string[]
+  validation: {
+    status: 'VALID' | 'NOT_RUN'
+    findings: Array<{ code: string; message: string; job_id: number | null; resource_id: string | null }>
+  }
 }
 
 export interface OperationalEvent {
