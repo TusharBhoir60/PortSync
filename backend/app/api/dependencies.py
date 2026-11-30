@@ -62,7 +62,7 @@ def resolve_access_token(token: str, db: Session) -> User | None:
     """Resolve the existing signed access token and require an active account."""
     user_id = decode_access_token(token)
     user = db.get(User, user_id) if user_id is not None else None
-    return user if user is not None and user.active else None
+    return user if user is not None and user.account_status == "ACTIVE" and user.active and user.role is not None else None
 
 
 def require_roles(*roles: str) -> Callable[..., User]:

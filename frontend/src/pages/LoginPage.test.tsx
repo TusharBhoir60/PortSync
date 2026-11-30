@@ -74,6 +74,7 @@ describe('login and authentication state', () => {
     await user.click(screen.getByRole('button', { name: 'Sign in' }))
 
     expect(await screen.findByRole('alert')).toHaveTextContent('The email or password is incorrect.')
+    expect(screen.getByRole('link', { name: 'Request an account' })).toHaveAttribute('href', '/register')
     expect(getAccessToken()).toBeNull()
   })
 

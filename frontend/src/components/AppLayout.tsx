@@ -4,7 +4,7 @@ import { useAuth } from '../auth/AuthContext'
 import { useBackendReadiness } from '../hooks/useBackendReadiness'
 import type { BackendReadinessState } from '../types/system'
 
-type IconName = 'overview' | 'vessels' | 'visits' | 'containers' | 'yard' | 'jobs' | 'dispatches' | 'optimization' | 'system' | 'collapse' | 'menu' | 'logout'
+type IconName = 'overview' | 'vessels' | 'visits' | 'containers' | 'yard' | 'jobs' | 'dispatches' | 'optimization' | 'accounts' | 'system' | 'collapse' | 'menu' | 'logout'
 
 const navigation: { to: string; label: string; icon: IconName; end?: boolean }[] = [
   { to: '/', label: 'Operations Center', icon: 'overview', end: true },
@@ -15,6 +15,7 @@ const navigation: { to: string; label: string; icon: IconName; end?: boolean }[]
   { to: '/jobs', label: 'Jobs', icon: 'jobs' },
   { to: '/dispatches', label: 'Dispatches', icon: 'dispatches' },
   { to: '/optimization', label: 'Optimization', icon: 'optimization' },
+  { to: '/accounts', label: 'Account management', icon: 'accounts' },
 ]
 
 const pageTitles: Record<string, string> = {
@@ -27,6 +28,7 @@ const pageTitles: Record<string, string> = {
   '/jobs': 'Jobs',
   '/dispatches': 'Dispatches',
   '/optimization': 'Optimization proposal',
+  '/accounts': 'Account management',
 }
 
 const detailPageTitles: Array<{ match: RegExp; title: string }> = [
@@ -75,6 +77,7 @@ function Icon({ name, ...props }: SVGProps<SVGSVGElement> & { name: IconName }) 
     jobs: <><path d="M9 5h11v16H5V5h2" /><path d="M9 3h6v4H9zM8 12h8M8 16h8" /><path d="m6 12 1 1 2-2" /></>,
     dispatches: <><path d="M3 7h11v11H3zM14 11h4l3 3v4h-7z" /><circle cx="7.5" cy="19" r="1.5" /><circle cx="17.5" cy="19" r="1.5" /><path d="M5 10h6M5 13h4" /></>,
     optimization: <><path d="M4 19V5M4 19h16" /><path d="m7 15 3-4 3 2 5-7" /><circle cx="7" cy="15" r=".8" /><circle cx="10" cy="11" r=".8" /><circle cx="13" cy="13" r=".8" /><circle cx="18" cy="6" r=".8" /></>,
+    accounts: <><circle cx="9" cy="8" r="3" /><path d="M3 20v-1a6 6 0 0 1 12 0v1M16 5.5a3 3 0 0 1 0 5.8M18 14a5 5 0 0 1 3 4.6V20" /></>,
     system: <><circle cx="12" cy="12" r="3" /><path d="m19.4 15 .1.1a1.7 1.7 0 0 1-2.4 2.4l-.1-.1a1.7 1.7 0 0 0-2.9 1.2v.2a1.7 1.7 0 0 1-3.4 0v-.2a1.7 1.7 0 0 0-2.9-1.2l-.1.1a1.7 1.7 0 0 1-2.4-2.4l.1-.1a1.7 1.7 0 0 0-1.2-2.9H4a1.7 1.7 0 0 1 0-3.4h.2a1.7 1.7 0 0 0 1.2-2.9l-.1-.1a1.7 1.7 0 0 1 2.4-2.4l.1.1a1.7 1.7 0 0 0 2.9-1.2V4a1.7 1.7 0 0 1 3.4 0v.2a1.7 1.7 0 0 0 2.9 1.2l.1-.1a1.7 1.7 0 0 1 2.4 2.4l-.1.1a1.7 1.7 0 0 0 1.2 2.9h.2a1.7 1.7 0 0 1 0 3.4h-.2a1.7 1.7 0 0 0-1.2.9Z" /></>,
     collapse: <path d="m14 18-6-6 6-6" />,
     menu: <path d="M4 6h16M4 12h16M4 18h16" />,
@@ -192,7 +195,7 @@ export function AppLayout() {
         <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-3 py-5">
           <p className={`mb-2 px-3 text-[10px] font-semibold uppercase tracking-[0.17em] text-port-muted ${collapsed ? 'lg:sr-only' : ''}`}>Operations</p>
           <nav aria-label="Primary navigation" className="space-y-1">
-            {navigation.filter(({ to }) => to !== '/optimization' || hasRole('PORT_OPERATOR')).map(({ to, label, icon, end }) => (
+            {navigation.filter(({ to }) => (to !== '/optimization' || hasRole('PORT_OPERATOR')) && (to !== '/accounts' || hasRole('ADMIN'))).map(({ to, label, icon, end }) => (
               <NavLink
                 key={to}
                 to={to}

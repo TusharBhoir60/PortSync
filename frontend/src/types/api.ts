@@ -19,6 +19,28 @@ export interface PageParams {
 }
 
 export type UserRole = 'ADMIN' | 'PORT_OPERATOR' | 'EQUIPMENT_OPERATOR' | 'YARD_OPERATOR' | 'CUSTOMS_DISPATCH'
+export type AccountStatus = 'PENDING' | 'ACTIVE' | 'REJECTED' | 'DISABLED'
+
+export interface UserAccount {
+  id: number
+  name: string
+  email: string
+  role: UserRole | null
+  active: boolean
+  account_status: AccountStatus
+}
+
+export interface RegistrationRequest {
+  name: string
+  email: string
+  password: string
+  password_confirmation: string
+}
+
+export interface RegistrationPendingResponse {
+  message: string
+  account_status: 'PENDING'
+}
 
 export interface CurrentUser {
   id: number

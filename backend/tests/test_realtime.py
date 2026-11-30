@@ -123,7 +123,7 @@ class FakeRedisClient:
 
 class FakeSession:
     def __init__(self, role):
-        self.user = SimpleNamespace(id=1, role=role, active=True)
+        self.user = SimpleNamespace(id=1, role=role, active=True, account_status="ACTIVE")
         self.closed = False
 
     def get(self, _model, user_id):
@@ -168,6 +168,19 @@ def test_authenticated_websocket_receives_resource_event_and_cleans_up(monkeypat
     assert redis_clients[0].pubsub_instance.channels == [RESOURCE_STATE_CHANNEL]
     assert redis_clients[0].pubsub_instance.closed
     assert redis_clients[0].closed
+
+
+def test_websocket_closes_after_account_is_disabled(monkeypatch):
+    token, session, _clients = setup_websocket(monkeypatch)
+    monkeypatch.setattr(realtime, "AUTH_RECHECK_INTERVAL_SECONDS", 0)
+    with TestClient(app).websocket_connect("/api/ws/resource-state") as socket:
+        authenticate(socket, token)
+        assert socket.receive_json() == {"type": "connection.ready", "schema_version": 1}
+        session.user.account_status = "DISABLED"
+        session.user.active = False
+        with pytest.raises(WebSocketDisconnect) as disconnected:
+            socket.receive_json()
+        assert disconnected.value.code == 4401
 
 
 def test_unauthenticated_websocket_is_rejected_before_redis_subscription(monkeypatch):
@@ -263,6 +276,7 @@ def test_websocket_stream_tolerates_client_disconnect_during_event_send():
                 ClosedWebSocket(),
                 pubsub,
                 disconnect_task,
+                    "test-token",
             )
         finally:
             disconnect_task.cancel()

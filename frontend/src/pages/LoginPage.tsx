@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { Navigate, useLocation } from 'react-router-dom'
+import { Link, Navigate, useLocation } from 'react-router-dom'
 import { ApiError } from '../api/client'
 import { useAuth } from '../auth/AuthContext'
 
@@ -15,7 +15,7 @@ function returnPath(state: unknown): string {
 
 function loginError(error: unknown): string {
   if (error instanceof ApiError) {
-    if (error.status === 401) return 'The email or password is incorrect.'
+    if (error.status === 401) return 'The email or password is incorrect. Accounts must be active to sign in; new registrations require administrator approval.'
     if (error.status === 0) return 'PortSync could not be reached. Check your connection and try again.'
     return error.message || 'Sign in could not be completed.'
   }
@@ -112,6 +112,7 @@ export function LoginPage() {
             {submitting ? 'Signing in…' : 'Sign in'}
           </button>
         </form>
+        <p className="mt-6 text-center text-sm text-port-text-secondary">Need PortSync access? <Link to="/register" className="font-medium text-port-teal underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-port-cyan">Request an account</Link></p>
         <p className="mt-6 text-center text-xs text-port-muted">Access is managed by your PortSync administrator.</p>
       </section>
     </main>

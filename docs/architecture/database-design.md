@@ -10,7 +10,7 @@ The baseline enables `btree_gist` and uses PostgreSQL range exclusion for active
 
 | Table | Purpose and key relationships |
 |---|---|
-| `users` | Identity, unique email, password hash, role, active flag. |
+| `users` | Identity, normalized unique email, password hash, nullable role for unapproved registrations, `account_status` lifecycle state, and constrained `active` compatibility flag. Revision `0004_user_account_lifecycle` backfills existing accounts without changing their roles. |
 | `vessels` | Vessel identity (`imo`, name). |
 | `vessel_visits` | Vessel call, ETA/ATA/departure, status, optimistic version. |
 | `resources` | Berths, cranes, trucks, rail bays and gates; status, health/fuel, position and version. IDs are stable text IDs. |

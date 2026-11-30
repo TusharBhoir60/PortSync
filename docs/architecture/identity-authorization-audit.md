@@ -4,6 +4,8 @@
 
 This document records the backend behavior inspected for Milestone 3, Phase 3.3. It is an audit of the current implementation, not an approval of the business permissions it enforces. No backend authorization or frontend behavior was changed for this audit.
 
+**Historical note:** The current-user endpoint described as absent/proposed below was implemented later in M4.7.2. Current verified identity behavior is summarized in `docs/architecture/api-specification.md`; M4.8.1 account lifecycle proposals are design-only in [`docs/modules/account-lifecycle.md`](../modules/account-lifecycle.md). The findings in this audit remain a historical account of the inspected M3 state.
+
 Inspected sources include the auth and user routers, auth dependencies, `User` model and Pydantic schemas, the six operational routers (`vessels`, `visits`, `containers`, `yard`, `jobs`, `dispatches`), their existing API tests, the API specification, safety/security source notes, frontend API documentation, roadmap and progress log.
 
 ## Verified identity contract
