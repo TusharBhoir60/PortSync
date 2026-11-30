@@ -27,8 +27,12 @@ Dates, owners, budget and team assignments are not set in the source material. P
 - Implement records APIs/screens for vessels, visits, resources, containers, yard, jobs and dispatch.
 - M3.9.1 implements MQTT telemetry ingestion, contract validation, PostgreSQL persistence, duplicate/late handling, and a labelled seeded publisher. Freshness alerts and downstream planning enforcement remain pending.
 - Implement shared validator and deterministic EDF fallback.
+- M3.11.1 adds a read-only operational validation foundation; EDF and any enforcement of currently undefined timing/compatibility rules remain pending review and contract decisions.
+- M3.11.2 adds a read-only EDF priority ordering over requested pending, ready jobs; this is not an execution-feasible plan, and eligibility/window assumptions remain open.
+- M3.11.3 adds per-job explanations, structured unresolved constraints, separate ordering/validation/feasibility states, and a read-only repeatable-read database snapshot. No executable schedule is claimed.
 - Implement plan proposal, versioning, approval transaction and command outbox with simulated gate.
 - Implement authenticated WebSocket notifications and basic dashboard.
+- M3.10.1 adds the backend resource-state event contract, best-effort Redis Pub/Sub and authenticated resource-state WebSocket foundation. M3.10.2 connects the digital twin, resynchronizes from REST after reconnect, and exposes stream connection status. M3.10.3 verifies the local Compose path and recovery behavior; implementation is awaiting review, with production deployment verification still pending.
 
 **Exit:** vessel-to-container-completion flow works with labelled synthetic messages; stale, duplicate, forbidden and concurrent approval cases are handled safely.
 
@@ -47,7 +51,7 @@ Dates, owners, budget and team assignments are not set in the source material. P
 - Persist baseline/disrupted inputs and results; guarantee same-seed comparisons and no live state mutation.
 - Build SVG 2.5D twin and dashboard display for data source, freshness and alerts.
 - The frontend schematic foundation includes infrastructure, vessel/berths, cranes, yard capacity slots, trucks, a schematic equipment detail panel, and bounded SVG zoom/pan without changing the logical viewBox.
-- M3.8 binds crane and truck overlays to the existing Resource API snapshot using explicit ID/type mappings and distinguishes incomplete or stale snapshots. This is fetched REST data, not live telemetry; WebSocket freshness/alert display remains pending.
+- M3.8 binds crane and truck overlays to the existing Resource API snapshot using explicit ID/type mappings and distinguishes incomplete or stale snapshots. M3.10.2 adds persisted resource-state event consumption; WebSocket freshness alerts remain pending.
 - Allow conversion of simulation to a new proposed plan from current state, then normal approval.
 
 **Exit:** scenario tests pass, runs meet under-2-second target on documented hardware, authoritative live state remains unchanged, twin renders current API/WebSocket state. Synthetic/simulated data stays clearly labelled.

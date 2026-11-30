@@ -53,14 +53,24 @@ The Milestone 3, Phase 3.3 audit of implemented identity and authorization behav
 | `GET` | `/api/kpis` | Read aggregate KPIs. | Time range/sample count/source label required. |
 | `GET` | `/api/events` | Read event history. | Authenticated; paginated and filterable by entity and event type. |
 | `GET` | `/api/telemetry` | Read telemetry. | Filters/range/pagination unresolved. |
+| `POST` | `/api/operations/validate` | Validate a bounded read-only set of operational references/proposed assignments. | Requires an active authenticated user; no records are created or changed. |
+| `POST` | `/api/operations/scheduling/edf` | Return a bounded deterministic EDF priority ordering. | Active-user authenticated; read-only; does not persist a plan or assert execution feasibility. |
 
-## WebSocket `/ws`
+## Operational validation preview
 
-Authenticated messages use envelope `{"type":"...","ts":"...","data":{}}`.
+`POST /api/operations/validate` accepts at most 100 total items across resource, visit, container and job references, proposed yard-slot assignments, reservation intervals, and dispatch bay selections. Reservation intervals are timezone-aware, finite by construction, and half-open `[starts_at, ends_at)`. The response contains `valid` (`true`, `false`, or `null`), status (`VALID`, `INVALID`, `INDETERMINATE`), structured findings, assessed rule identifiers, and constraints explicitly not assessed. `INDETERMINATE` means no known violation was found but at least one applicable rule lacks an approved representation; it must not be treated as an approval or reservation.
 
-Documented event types: `resource.updated`, `job.updated`, `container.updated`, `yard.updated`, `plan.updated`, `command.updated`, `simulation.updated`, `alert.raised`, `alert.cleared`.
+The service checks resource existence/status, visit and container/job references, canceled/completed reservation owners, persisted active-reservation overlap, overlap among proposed reservations, current yard occupancy/capacity, and the existing RAIL-to-RAIL_BAY constraint. It does not write operational records or events. Authentication follows the existing global read policy for active users; no new role mapping is introduced.
 
-Messages are notifications, not the authority for current state. Reconnect behavior is REST reload. Ordering guarantees, replay cursor, heartbeat, backpressure and per-role filtering are unspecified.
+Known unsupported checks are reported rather than guessed: job dependencies/sequencing, job/resource type compatibility and full release/deadline feasibility; container/yard-slot size/type compatibility; resource-pair compatibility (pair direction and JSON limits are undefined); visit/resource type compatibility, berth timing, reservation duration and ETA/departure window semantics; ROAD bay requirements and dispatch resource time occupancy; equipment freshness thresholds and health/fuel cutoffs. These require contract or product decisions before they can be enforced.
+
+The EDF preview accepts up to 100 requested job IDs and sorts eligible records by `deadline_at` ascending, then stable numeric `job_id` ascending. The current `Job` schema has no creation timestamp or priority field. For this ordering-only endpoint, only `PENDING` jobs with `ready_at` set are included; other statuses remain unchanged and are returned with per-job exclusion reasons and related validation findings. The shared operational validator runs first. Its known note that job dependencies are not represented is explicitly non-blocking only for producing a deadline priority order; any assignment or approval workflow must resolve applicable validation rules separately. The response classifies ordering and validation completeness independently, exposes unresolved constraints, and always says execution feasibility is `NOT_EVALUATED`. Scheduling data is read in one read-only PostgreSQL `REPEATABLE READ` snapshot and includes `data_snapshot_at`; later commits are not reflected, so this endpoint is not an approval-time check.
+
+## WebSocket `/api/ws/resource-state`
+
+The current resource-state endpoint authenticates using the existing bearer token in the first JSON frame (`{"type":"authenticate","access_token":"..."}`), never as a URL parameter. It applies the REST resource-read policy: any active user with one of the five defined roles may subscribe; unknown roles are denied. After Redis confirms the subscription, the server sends `{"type":"connection.ready","schema_version":1}`.
+
+Resource state notifications use `{"type":"resource.updated","schema_version":1,"event_id":"UUID","ts":"UTC ISO 8601","data":{"resource_id":"...","resource_type":"...","version":1,"state":{...}}}`. The supported state delta fields are status, health percentage, fuel percentage and position; only changed fields are included. The publisher emits accepted telemetry fuel snapshot changes and changed ADMIN resource updates after PostgreSQL commit. Redis Pub/Sub is transient and best effort; clients reload authoritative state through REST after reconnect. There is no replay cursor, ordering guarantee, heartbeat, backpressure policy or per-resource filtering.
 
 ## MQTT contracts
 

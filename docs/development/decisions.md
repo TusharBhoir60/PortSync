@@ -20,6 +20,12 @@ Decisions distinguish source commitments from owner constraints. Assumed details
 | D-12 | Solver scope stays 4 berths, 4 cranes and 16 trucks. | Explicit owner constraint. |
 | D-13 | Operational target remains 5–7 minutes; source PRD's formal KPI is at most 7 minutes from ready-for-pickup to set-down. | Explicit owner constraint plus source PRD; lower threshold semantics unresolved. |
 
+## Implementation assumptions pending decision
+
+| Area | Current bounded behavior | Decision still needed |
+|---|---|---|
+| EDF ordering preview | M3.11.2 orders only requested `PENDING` jobs with `ready_at` set; ties use stable `job_id` because `Job` has no creation timestamp or priority. It produces an ordering only. | Confirm canonical planner eligibility/readiness semantics and the planning window; the source's 32-job window is an assumption. |
+
 ## Assumptions currently recorded by source
 
 | Setting | Current source value | Decision needed |
