@@ -23,6 +23,7 @@ class Settings(BaseSettings):
     login_ip_limit: int = Field(default=30, ge=1, le=1000)
     login_email_limit: int = Field(default=10, ge=1, le=100)
     login_rate_window_seconds: int = Field(default=900, ge=60, le=86400)
+    auth_rate_limit_redis_max_connections: int = Field(default=32, ge=1, le=256)
 
     @model_validator(mode="after")
     def production_secret_required(self) -> "Settings":
