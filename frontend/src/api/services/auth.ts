@@ -1,6 +1,10 @@
-import { apiRequest } from '../client'
+import { ApiError, apiRequest } from '../client'
 import { clearAccessToken, getAccessToken, setAccessToken } from '../tokenStore'
-import type { LoginRequest, TokenResponse } from '../../types/api'
+import type { CurrentUser, LoginRequest, TokenResponse, UserRole } from '../../types/api'
+
+const USER_ROLES: readonly UserRole[] = [
+  'ADMIN', 'PORT_OPERATOR', 'EQUIPMENT_OPERATOR', 'YARD_OPERATOR', 'CUSTOMS_DISPATCH',
+]
 
 export async function login(credentials: LoginRequest, signal?: AbortSignal): Promise<TokenResponse> {
   const result = await apiRequest<TokenResponse>('/auth/login', {
@@ -13,15 +17,29 @@ export async function login(credentials: LoginRequest, signal?: AbortSignal): Pr
   return result
 }
 
-/**
- * The backend has no current-user endpoint. An authenticated resource read lets
- * the API validate a tab-restored token without decoding it in the browser.
- */
-export async function verifySession(signal?: AbortSignal): Promise<void> {
-  await apiRequest<unknown>('/resources', {
-    query: { page: 1, page_size: 1 },
-    signal,
-  })
+/** Fetches identity and role only from the authenticated backend response. */
+export async function getCurrentUser(signal?: AbortSignal): Promise<CurrentUser> {
+  const value = await apiRequest<unknown>('/auth/me', { signal })
+  if (!isCurrentUser(value)) {
+    throw new ApiError({
+      code: 'INVALID_IDENTITY_RESPONSE',
+      message: 'The PortSync API returned an invalid identity response.',
+      details: {},
+    }, 502)
+  }
+  return value
+}
+
+function isCurrentUser(value: unknown): value is CurrentUser {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false
+  const candidate = value as Record<string, unknown>
+  return typeof candidate.id === 'number'
+    && Number.isSafeInteger(candidate.id)
+    && candidate.id > 0
+    && typeof candidate.name === 'string'
+    && candidate.name.trim().length > 0
+    && typeof candidate.role === 'string'
+    && USER_ROLES.includes(candidate.role as UserRole)
 }
 
 /** The backend has no logout endpoint; this clears the browser's tab-scoped token. */

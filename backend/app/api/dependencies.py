@@ -1,4 +1,5 @@
 from collections.abc import Generator
+from contextlib import contextmanager
 from typing import Callable
 
 from fastapi import Depends, HTTPException, status
@@ -21,8 +22,9 @@ def get_db() -> Generator[Session, None, None]:
         session.close()
 
 
-def get_repeatable_read_db() -> Generator[Session, None, None]:
-    """Open a read-only repeatable-read transaction for multi-query previews."""
+@contextmanager
+def read_only_repeatable_read_session() -> Generator[Session, None, None]:
+    """Own and close one read-only repeatable-read database snapshot."""
     connection = get_engine().connect().execution_options(isolation_level="REPEATABLE READ")
     session = Session(bind=connection, autoflush=False, expire_on_commit=False)
     try:
@@ -31,6 +33,12 @@ def get_repeatable_read_db() -> Generator[Session, None, None]:
     finally:
         session.close()
         connection.close()
+
+
+def get_repeatable_read_db() -> Generator[Session, None, None]:
+    """FastAPI dependency preserving the shared snapshot-session lifecycle."""
+    with read_only_repeatable_read_session() as session:
+        yield session
 
 
 def get_current_user(

@@ -89,7 +89,7 @@ describe('Operations Center', () => {
       send(_message: string) {}
       close(_code?: number, _reason?: string) {}
     })
-    vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(response({ items: [], page: 1, page_size: 1, total: 0 }))))
+    vi.stubGlobal('fetch', vi.fn((input: RequestInfo | URL) => Promise.resolve(String(input).includes('/auth/me') ? response({ id: 3, name: 'Test Operator', role: 'PORT_OPERATOR' }) : response({ items: [], page: 1, page_size: 1, total: 0 }))))
     vi.mocked(listResources).mockReset().mockResolvedValue(page([], 0, 100))
     vi.mocked(listVisits).mockReset().mockResolvedValue(page([]))
     vi.mocked(listJobs).mockReset().mockResolvedValue(page([]))

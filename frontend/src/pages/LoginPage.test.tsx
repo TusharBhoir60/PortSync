@@ -16,21 +16,16 @@ function response(payload: unknown, status = 200): Response {
   } as unknown as Response
 }
 
-function verifiedResponse() {
-  return response({ items: [], page: 1, page_size: 1, total: 0 })
-}
-
 function protectedRouteResponse(input: RequestInfo | URL): Response {
   const url = String(input)
+  if (url.includes('/auth/me')) return response({ id: 10, name: 'Test Operator', role: 'PORT_OPERATOR' })
   if (url.includes('/resources')) return response({ items: [], page: 1, page_size: 100, total: 0 })
   if (url.includes('/visits') || url.includes('/jobs')) return response({ items: [], page: 1, page_size: 5, total: 0 })
   return response({ status: 'ok', services: { postgresql: 'ok', redis: 'ok', mqtt: 'ok' } })
 }
 
 function mockVerifiedSession() {
-  vi.mocked(fetch).mockImplementation((input) => Promise.resolve(
-    String(input) === '/api/resources?page=1&page_size=1' ? verifiedResponse() : protectedRouteResponse(input),
-  ))
+  vi.mocked(fetch).mockImplementation((input) => Promise.resolve(protectedRouteResponse(input)))
 }
 
 function renderApp(route = '/login') {
@@ -131,13 +126,13 @@ describe('login and authentication state', () => {
     expect(await screen.findByRole('heading', { name: 'Foundation services' })).toBeInTheDocument()
   })
 
-  it('validates a restored token before showing protected routes', async () => {
+  it('validates a restored token through the authoritative current-user endpoint', async () => {
     setAccessToken('unverified-token')
     mockVerifiedSession()
     renderApp('/')
 
     expect(await screen.findByRole('heading', { name: 'PORT OPERATIONS CENTER' })).toBeInTheDocument()
-    expect(fetch).toHaveBeenCalledWith('/api/resources?page=1&page_size=1', expect.objectContaining({
+    expect(fetch).toHaveBeenCalledWith('/api/auth/me', expect.objectContaining({
       headers: expect.any(Headers),
     }))
   })
@@ -173,7 +168,7 @@ describe('login and authentication state', () => {
   it('logs out locally and protects unknown routes', async () => {
     const user = userEvent.setup()
     setAccessToken('valid-token')
-    vi.mocked(fetch).mockResolvedValue(verifiedResponse())
+    vi.mocked(fetch).mockResolvedValue(response({ id: 10, name: 'Test Operator', role: 'ADMIN' }))
     renderApp('/missing')
     expect(await screen.findByRole('heading', { name: 'Page not found' })).toBeInTheDocument()
     const requestCountBeforeLogout = vi.mocked(fetch).mock.calls.length
