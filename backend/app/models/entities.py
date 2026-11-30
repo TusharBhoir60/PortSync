@@ -114,6 +114,88 @@ class Resource(Base):
         back_populates="resource_b_obj", foreign_keys="Compatibility.resource_b"
     )
     dispatch_bays: Mapped[list[Dispatch]] = relationship(back_populates="bay")
+    capabilities: Mapped[list[ResourceCapability]] = relationship(back_populates="resource")
+    availability_windows: Mapped[list[ResourceAvailabilityWindow]] = relationship(back_populates="resource")
+
+
+class Capability(Base):
+    __tablename__ = "capabilities"
+    __table_args__ = (
+        CheckConstraint("code = upper(code) AND length(code) > 0", name="ck_capabilities_code_upper_nonempty"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
+    code: Mapped[str] = mapped_column(Text, nullable=False, unique=True)
+    description: Mapped[str] = mapped_column(Text, nullable=False)
+    active: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("true"))
+    created_by: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=text("now()"))
+
+    resource_links: Mapped[list[ResourceCapability]] = relationship(back_populates="capability")
+    job_requirements: Mapped[list[JobResourceRequirement]] = relationship(back_populates="capability")
+    duration_profiles: Mapped[list[DurationProfile]] = relationship(back_populates="capability")
+
+
+class ResourceCapability(Base):
+    __tablename__ = "resource_capabilities"
+    __table_args__ = (
+        CheckConstraint(
+            "NOT isempty(effective_period) AND NOT lower_inf(effective_period) AND "
+            "NOT upper_inf(effective_period) AND lower_inc(effective_period) AND NOT upper_inc(effective_period)",
+            name="ck_resource_capabilities_period_half_open_finite",
+        ),
+        ExcludeConstraint(
+            ("resource_id", "="), ("capability_id", "="), ("effective_period", "&&"),
+            where=text("status = 'ACTIVE'"),
+            using="gist", name="resource_capabilities_no_overlap",
+        ),
+        CheckConstraint("status IN ('ACTIVE','REVOKED')", name="ck_resource_capability_status"),
+        Index("ix_resource_capabilities_resource", "resource_id"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
+    resource_id: Mapped[str] = mapped_column(ForeignKey("resources.id", ondelete="RESTRICT"), nullable=False)
+    capability_id: Mapped[int] = mapped_column(ForeignKey("capabilities.id", ondelete="RESTRICT"), nullable=False)
+    effective_period: Mapped[Any] = mapped_column(TSTZRANGE, nullable=False)
+    source: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[str] = mapped_column(Text, nullable=False, server_default="ACTIVE")
+    created_by: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=text("now()"))
+    revoked_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    resource: Mapped[Resource] = relationship(back_populates="capabilities")
+    capability: Mapped[Capability] = relationship(back_populates="resource_links")
+
+
+class ResourceAvailabilityWindow(Base):
+    __tablename__ = "resource_availability_windows"
+    __table_args__ = (
+        CheckConstraint("kind IN ('AVAILABLE','MAINTENANCE','UNAVAILABLE')", name="ck_resource_availability_kind"),
+        CheckConstraint(
+            "NOT isempty(period) AND NOT lower_inf(period) AND NOT upper_inf(period) AND lower_inc(period) AND NOT upper_inc(period)",
+            name="ck_resource_availability_period_half_open_finite",
+        ),
+        ExcludeConstraint(
+            ("resource_id", "="), ("period", "&&"), where=text("status = 'ACTIVE'"),
+            using="gist", name="resource_availability_windows_no_overlap",
+        ),
+        CheckConstraint("status IN ('ACTIVE','CANCELLED')", name="ck_resource_availability_status"),
+        Index("ix_resource_availability_resource_period", "resource_id", "status"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
+    resource_id: Mapped[str] = mapped_column(ForeignKey("resources.id", ondelete="RESTRICT"), nullable=False)
+    period: Mapped[Any] = mapped_column(TSTZRANGE, nullable=False)
+    kind: Mapped[str] = mapped_column(Text, nullable=False)
+    source: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[str] = mapped_column(Text, nullable=False, server_default="ACTIVE")
+    created_by: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=text("now()"))
+    cancelled_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    resource: Mapped[Resource] = relationship(back_populates="availability_windows")
 
 
 class Compatibility(Base):
@@ -203,6 +285,71 @@ class Job(Base):
 
     container: Mapped[Container] = relationship(back_populates="jobs")
     reservations: Mapped[list[Reservation]] = relationship(back_populates="job")
+    resource_requirements: Mapped[list[JobResourceRequirement]] = relationship(back_populates="job")
+
+
+class JobResourceRequirement(Base):
+    __tablename__ = "job_resource_requirements"
+    __table_args__ = (
+        CheckConstraint("role_code = upper(role_code) AND length(role_code) > 0", name="ck_job_resource_requirements_role_upper_nonempty"),
+        CheckConstraint("operation_code = upper(operation_code) AND length(operation_code) > 0", name="ck_job_resource_requirements_operation_upper_nonempty"),
+        UniqueConstraint("job_id", "role_code", name="uq_job_resource_requirement_role"),
+        Index("ix_job_resource_requirements_job", "job_id"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
+    job_id: Mapped[int] = mapped_column(ForeignKey("jobs.id", ondelete="RESTRICT"), nullable=False)
+    role_code: Mapped[str] = mapped_column(Text, nullable=False)
+    operation_code: Mapped[str] = mapped_column(Text, nullable=False)
+    capability_id: Mapped[int] = mapped_column(ForeignKey("capabilities.id", ondelete="RESTRICT"), nullable=False)
+    created_by: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=text("now()"))
+
+    job: Mapped[Job] = relationship(back_populates="resource_requirements")
+    capability: Mapped[Capability] = relationship(back_populates="job_requirements")
+
+
+class DurationProfile(Base):
+    __tablename__ = "duration_profiles"
+    __table_args__ = (
+        CheckConstraint("version > 0", name="ck_duration_profiles_version_positive"),
+        CheckConstraint("duration_value > 0", name="ck_duration_profiles_duration_positive"),
+        CheckConstraint("duration_unit IN ('SECOND','MINUTE')", name="ck_duration_profiles_duration_unit"),
+        CheckConstraint("provenance_type IN ('MEASURED','APPROVED_STUDY','SYNTHETIC','OTHER')", name="ck_duration_profiles_provenance_type"),
+        CheckConstraint("approval_status IN ('DRAFT','APPROVED','REVOKED')", name="ck_duration_profiles_approval_status"),
+        CheckConstraint(
+            "NOT isempty(effective_period) AND NOT lower_inf(effective_period) AND "
+            "NOT upper_inf(effective_period) AND lower_inc(effective_period) AND NOT upper_inc(effective_period)",
+            name="ck_duration_profiles_period_half_open_finite",
+        ),
+        UniqueConstraint("operation_code", "role_code", "capability_id", "version", name="uq_duration_profile_version"),
+        ExcludeConstraint(
+            ("operation_code", "="), ("role_code", "="), ("capability_id", "="), ("effective_period", "&&"),
+            where=text("approval_status = 'APPROVED'"), using="gist", name="duration_profiles_approved_no_overlap",
+        ),
+        Index("ix_duration_profiles_lookup", "operation_code", "role_code", "capability_id", "approval_status"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
+    operation_code: Mapped[str] = mapped_column(Text, nullable=False)
+    role_code: Mapped[str] = mapped_column(Text, nullable=False)
+    capability_id: Mapped[int] = mapped_column(ForeignKey("capabilities.id", ondelete="RESTRICT"), nullable=False)
+    version: Mapped[int] = mapped_column(Integer, nullable=False)
+    duration_value: Mapped[Decimal] = mapped_column(Numeric(12, 3), nullable=False)
+    duration_unit: Mapped[str] = mapped_column(Text, nullable=False)
+    effective_period: Mapped[Any] = mapped_column(TSTZRANGE, nullable=False)
+    provenance_type: Mapped[str] = mapped_column(Text, nullable=False)
+    source: Mapped[str] = mapped_column(Text, nullable=False)
+    source_reference: Mapped[str | None] = mapped_column(Text)
+    approval_status: Mapped[str] = mapped_column(Text, nullable=False, server_default="DRAFT")
+    created_by: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=text("now()"))
+    approved_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    revoked_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    capability: Mapped[Capability] = relationship(back_populates="duration_profiles")
 
 
 class Plan(Base):

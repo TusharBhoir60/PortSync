@@ -23,7 +23,8 @@ def test_models_cover_every_database_entity():
     assert set(Base.metadata.tables) == {
         "users", "vessels", "vessel_visits", "resources", "compatibility", "yard_slots",
         "containers", "jobs", "plans", "reservations", "dispatches", "commands", "events",
-        "telemetry", "tasks", "simulation_runs",
+        "telemetry", "tasks", "simulation_runs", "capabilities", "resource_capabilities",
+        "job_resource_requirements", "duration_profiles", "resource_availability_windows",
     }
 
 
