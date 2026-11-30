@@ -53,6 +53,23 @@ def test_vessel_crud_filtering_pagination_and_events(override_db):
     assert override_db.scalar(select(Event).where(Event.entity_type == "VESSEL", Event.entity_id == str(vessel_id), Event.type == "VESSEL_DELETED"))
 
 
+def test_operational_list_pagination_counts_all_filtered_rows(override_db):
+    headers = headers_for(override_db, "PORT_OPERATOR")
+    for index, name in enumerate(("Pagination Alpha", "Pagination Beta", "Other Vessel"), start=1):
+        response = request("POST", "/api/vessels", headers=headers, json={"imo": f"IMO-PAGE-{index}", "name": name})
+        assert response.status_code == 201
+
+    first_page = request("GET", "/api/vessels?page=1&page_size=2", headers=headers)
+    second_page = request("GET", "/api/vessels?page=2&page_size=2", headers=headers)
+    filtered = request("GET", "/api/vessels?search=Pagination&page=2&page_size=1", headers=headers)
+    no_matches = request("GET", "/api/vessels?search=No%20such%20vessel", headers=headers)
+
+    assert (first_page.json()["total"], len(first_page.json()["items"])) == (3, 2)
+    assert (second_page.json()["total"], len(second_page.json()["items"])) == (3, 1)
+    assert (filtered.json()["total"], len(filtered.json()["items"])) == (2, 1)
+    assert (no_matches.json()["total"], no_matches.json()["items"]) == (0, [])
+
+
 def test_visits_crud_foreign_key_version_and_status_transition(override_db):
     headers = headers_for(override_db, "PORT_OPERATOR")
     missing = request(
