@@ -21,6 +21,7 @@ The Milestone 3, Phase 3.3 audit of implemented identity and authorization behav
 | Method | Path | Purpose | Notes |
 |---|---|---|---|
 | `POST` | `/api/auth/login` | Sign in. | Request/session/refresh/logout semantics unspecified. |
+| `GET` | `/api/auth/me` | Return the authenticated user's current identity. | Requires an active bearer-authenticated user; returns only `id`, `name`, and verified database `role`. Missing, invalid, expired, or inactive-user tokens return `401`. |
 | `GET`, `POST` | `/api/users` | List/create users. | `ADMIN`; list supports pagination/search. |
 | `PATCH` | `/api/users/{id}` | Update user. | Admin scope assumed. |
 | `GET`, `POST` | `/api/vessels` | List/register vessels. | Port operator write scope. |
@@ -55,6 +56,13 @@ The Milestone 3, Phase 3.3 audit of implemented identity and authorization behav
 | `GET` | `/api/telemetry` | Read telemetry. | Filters/range/pagination unresolved. |
 | `POST` | `/api/operations/validate` | Validate a bounded read-only set of operational references/proposed assignments. | Requires an active authenticated user; no records are created or changed. |
 | `POST` | `/api/operations/scheduling/edf` | Return a bounded deterministic EDF priority ordering. | Active-user authenticated; read-only; does not persist a plan or assert execution feasibility. |
+| `GET`, `POST`, `PATCH` | `/api/operations/scheduling/capabilities` | Manage role/capability catalog. | Authenticated read; `ADMIN` write. |
+| `GET`, `POST`, `DELETE` | `/api/resources/{id}/capabilities` | Read, link or revoke resource capabilities with effective periods. | Authenticated read; `ADMIN` write. |
+| `GET`, `POST`, `DELETE` | `/api/jobs/{id}/resource-requirements` | Read or manage job role/capability requirements. | `PORT_OPERATOR` write; requires current job `If-Match`; updates Job.version. Multi-role rows are representable but eligibility excludes them in M4.3. |
+| `GET`, `POST` | `/api/operations/scheduling/duration-profiles` | Read approved profiles or create a draft profile version. | Authenticated reads expose approved only; `ADMIN` can inspect drafts and create. Approval/revocation uses explicit subroutes. |
+| `GET`, `POST` | `/api/resources/{id}/availability-windows` | Read or declare resource available, maintenance or unavailable periods. | Authenticated read; `ADMIN` write; active windows cannot overlap. |
+| `POST` | `/api/operations/scheduling/eligibility` | Classify bounded jobs and list individually viable resource options. | Authenticated, repeatable-read, read-only preflight; not a joint schedule or assignment. |
+| `POST` | `/api/operations/scheduling/optimization` | Request a bounded CP-SAT proposal over selected persisted jobs. | Requires exact `PORT_OPERATOR`; 32 jobs, seven-day horizon, two-second default/five-second maximum; read-only repeatable-read snapshot; API schema in `contracts/optimization-api.schema.json`. Returns proposals only and always reports execution feasibility as `NOT_EVALUATED`. |
 
 ## Operational validation preview
 
@@ -102,6 +110,7 @@ Command JSON Schema is `portsync/contracts/command.schema.json`: `command_id` UU
 ## Implemented Milestone 2 foundation routes
 
 - `POST /api/auth/login` issues a signed, expiring bearer token. The first administrator is provisioned with `python -m app.create_admin`; there is no default credential.
+- `GET /api/auth/me` derives identity from the validated bearer token and active database user. Its response is exactly `{ "id": integer, "name": string, "role": UserRole }`; it does not expose email, active state, password hash, token claims, or credentials. Missing, invalid, expired, or inactive-user authentication returns the shared `401 UNAUTHENTICATED` envelope. The frontend uses this response as its only identity and role source; the endpoint does not create a new permission system.
 - `GET /api/resources` accepts `page` (default 1), `page_size` (default 20, max 100), `type`, `status`, and `search`. Its response includes `items`, `page`, `page_size`, and `total`.
 - Resource writes require `ADMIN`; resource reads require an authenticated active user. Update/delete use `If-Match` with the resource version; detail reads return that version in ETag.
 - `GET /api/events` accepts `page`, `page_size`, `entity_type`, `entity_id`, and `type`. Events have no update/delete endpoint.
