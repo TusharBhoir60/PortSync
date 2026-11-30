@@ -80,6 +80,15 @@ describe('Operations Center', () => {
   beforeEach(() => {
     clearAccessToken()
     setAccessToken('operations-center-test-token')
+    vi.stubGlobal('WebSocket', class {
+      onopen: ((event: Event) => void) | null = null
+      onmessage: ((event: MessageEvent) => void) | null = null
+      onerror: ((event: Event) => void) | null = null
+      onclose: ((event: CloseEvent) => void) | null = null
+      constructor(_url: string) {}
+      send(_message: string) {}
+      close(_code?: number, _reason?: string) {}
+    })
     vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(response({ items: [], page: 1, page_size: 1, total: 0 }))))
     vi.mocked(listResources).mockReset().mockResolvedValue(page([], 0, 100))
     vi.mocked(listVisits).mockReset().mockResolvedValue(page([]))

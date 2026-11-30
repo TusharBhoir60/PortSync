@@ -52,6 +52,20 @@ function boundsOverlap(a: ReturnType<typeof truckBounds>, b: ReturnType<typeof t
 describe('TerminalMap', () => {
   afterEach(cleanup)
 
+  it('labels event-stream connection state without implying stale data is live', () => {
+    const { rerender } = render(<TerminalMap resourceConnectionStatus="connecting" />)
+    expect(screen.getByText('Resource events: Connecting')).toBeInTheDocument()
+
+    rerender(<TerminalMap resourceConnectionStatus="live" />)
+    expect(screen.getByText('Resource events: Live')).toBeInTheDocument()
+
+    rerender(<TerminalMap resourceConnectionStatus="reconnecting" />)
+    expect(screen.getByText('Resource events: Reconnecting')).toBeInTheDocument()
+
+    rerender(<TerminalMap resourceConnectionStatus="disconnected" />)
+    expect(screen.getByText('Resource events: Disconnected')).toBeInTheDocument()
+  })
+
   it('renders an accessible scalable SVG with the stable logical viewBox', () => {
     render(<TerminalMap />)
 
