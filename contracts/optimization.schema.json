@@ -1,0 +1,454 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://portsync.local/contracts/optimization.schema.json",
+  "title": "PortSync optimization design contract",
+  "description": "Design request/response shapes for the isolated M4.5.2 bounded multi-objective CP-SAT solver and independent result validation. Not an active API contract until reviewed and adopted.",
+  "$defs": {
+    "timestamp": { "type": "string", "format": "date-time" },
+    "validationFinding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code", "severity", "entity_type", "entity_id", "message", "constraint"],
+      "properties": {
+        "code": { "type": "string" },
+        "severity": { "enum": ["ERROR", "WARNING", "INFO"] },
+        "entity_type": { "type": "string" },
+        "entity_id": { "type": "string" },
+        "message": { "type": "string" },
+        "constraint": { "type": "string" },
+        "suggested_correction": { "type": ["string", "null"] }
+      }
+    },
+    "explanation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code", "message"],
+      "properties": {
+        "code": { "type": "string" },
+        "message": { "type": "string" }
+      }
+    },
+    "solutionFinding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code", "message"],
+      "properties": {
+        "code": { "type": "string" },
+        "message": { "type": "string" },
+        "job_id": { "type": ["integer", "null"], "minimum": 1 },
+        "resource_id": { "type": ["string", "null"] }
+      }
+    },
+    "objectiveConfiguration": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["primary", "soft_deadline_policy", "minimize_resource_idle_time"],
+      "properties": {
+        "primary": { "const": "MINIMIZE_UNASSIGNED_JOBS" },
+        "soft_deadline_policy": {
+          "type": ["object", "null"],
+          "additionalProperties": false,
+          "required": ["policy_id", "approval_reference"],
+          "properties": {
+            "policy_id": { "type": "string", "minLength": 1 },
+            "approval_reference": { "type": "string", "minLength": 1 }
+          },
+          "description": "Explicit caller supplied reference; the solver does not authenticate approval."
+        },
+        "minimize_resource_idle_time": {
+          "type": "boolean",
+          "default": false,
+          "description": "Requested only; skipped until operating windows and idle-time semantics are approved."
+        }
+      }
+    },
+    "objectiveStage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["stage", "requested", "solver_status", "objective_value", "best_bound", "elapsed_ms", "model_validation_ms", "remaining_budget_ms", "skipped_reason"],
+      "properties": {
+        "stage": { "enum": ["MINIMIZE_UNASSIGNED_JOBS", "MINIMIZE_TOTAL_TARDINESS", "MINIMIZE_RESOURCE_IDLE_TIME"] },
+        "requested": { "type": "boolean" },
+        "solver_status": { "type": ["string", "null"], "enum": ["OPTIMAL", "FEASIBLE", "INFEASIBLE", "UNKNOWN", "MODEL_INVALID", null] },
+        "objective_value": { "type": ["integer", "null"] },
+        "best_bound": { "type": ["number", "integer", "null"] },
+        "elapsed_ms": { "type": ["number", "null"], "minimum": 0 },
+        "model_validation_ms": { "type": ["number", "null"], "minimum": 0 },
+        "remaining_budget_ms": { "type": ["number", "null"], "minimum": 0 },
+        "skipped_reason": { "type": ["string", "null"] }
+      }
+    },
+    "solverConfiguration": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["max_time_seconds", "max_jobs", "random_seed", "num_search_workers"],
+      "properties": {
+        "max_time_seconds": { "type": "number", "exclusiveMinimum": 0, "maximum": 300 },
+        "max_jobs": { "type": "integer", "minimum": 1, "maximum": 100, "default": 100 },
+        "random_seed": { "type": "integer", "minimum": 0, "maximum": 2147483647, "default": 0 },
+        "num_search_workers": { "type": "integer", "minimum": 1, "maximum": 8, "default": 1 }
+      },
+      "description": "The total runtime budget is shared by every sequential objective stage. A single worker is the reproducible default; cross-build determinism is not guaranteed."
+    },
+    "optimizationRequest": {
+      "type": "object",
+      "additionalProperties": false,
+        "required": ["schema_version", "data_snapshot_at", "horizon", "objective", "solver_configuration", "snapshot"],
+      "properties": {
+        "schema_version": { "const": "1.0" },
+        "data_snapshot_at": { "$ref": "#/$defs/timestamp" },
+        "horizon": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["starts_at", "ends_at"],
+          "properties": {
+            "starts_at": { "$ref": "#/$defs/timestamp" },
+            "ends_at": { "$ref": "#/$defs/timestamp" }
+          },
+          "description": "UTC half-open requested interval [starts_at, ends_at). Allowed bounds and job inclusion semantics remain undecided."
+        },
+        "objective": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["primary"],
+          "properties": {
+            "primary": { "const": "MINIMIZE_UNASSIGNED_JOBS" },
+            "soft_deadline_policy": {
+              "type": ["object", "null"],
+              "additionalProperties": false,
+              "required": ["policy_id", "approval_reference"],
+              "properties": {
+                "policy_id": { "type": "string", "minLength": 1 },
+                "approval_reference": { "type": "string", "minLength": 1 }
+              },
+              "description": "Optional explicit approved policy for minimizing total tardiness in integer seconds. Omit to optimize only unassigned count."
+            },
+            "minimize_resource_idle_time": {
+              "type": "boolean",
+              "default": false,
+              "description": "Requested idle-time stage is skipped until operating-window and idle semantics are defined."
+            }
+          },
+          "description": "Minimize unassigned jobs first. Soft tardiness is a secondary objective only when an approved policy reference is supplied."
+        },
+        "solver_configuration": { "$ref": "#/$defs/solverConfiguration" },
+        "snapshot": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["jobs", "containers", "resources", "duration_profiles", "reservations", "visits", "yard_slots", "dispatches"],
+          "properties": {
+            "jobs": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["id", "container_id", "origin", "destination", "release_at", "deadline_at", "ready_at", "status", "version", "resource_requirements"],
+                "properties": {
+                  "id": { "type": "integer", "minimum": 1 },
+                  "container_id": { "type": "string", "minLength": 1 },
+                  "origin": { "type": "string" },
+                  "destination": { "type": "string" },
+                  "release_at": { "$ref": "#/$defs/timestamp" },
+                  "deadline_at": { "$ref": "#/$defs/timestamp" },
+                  "ready_at": { "anyOf": [{ "$ref": "#/$defs/timestamp" }, { "type": "null" }] },
+                  "status": { "enum": ["PENDING", "PLANNED", "ACTIVE", "HELD", "COMPLETED", "CANCELLED"] },
+                  "version": { "type": "integer", "minimum": 1 },
+                  "resource_requirements": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": ["role_code", "operation_code", "capability_id", "capability_code"],
+                      "properties": {
+                        "role_code": { "type": "string", "minLength": 1 },
+                        "operation_code": { "type": "string", "minLength": 1 },
+                        "capability_id": { "type": "integer", "minimum": 1 },
+                        "capability_code": { "type": "string", "minLength": 1 }
+                      }
+                    },
+                    "description": "Multiple distinct roles are representable; M4.3 eligibility excludes jobs with more than one role."
+                  }
+                }
+              }
+            },
+            "containers": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["id", "visit_id", "type", "size_ft", "weight_kg", "cargo_category", "origin", "destination", "yard_slot_id", "status", "clearance", "version"],
+                "properties": {
+                  "id": { "type": "string", "minLength": 1 },
+                  "visit_id": { "type": ["integer", "null"] },
+                  "type": { "type": "string" },
+                  "size_ft": { "type": "integer", "exclusiveMinimum": 0 },
+                  "weight_kg": { "type": "number", "minimum": 0 },
+                  "cargo_category": { "type": ["string", "null"] },
+                  "origin": { "type": ["string", "null"] },
+                  "destination": { "type": ["string", "null"] },
+                  "yard_slot_id": { "type": ["string", "null"] },
+                  "status": { "enum": ["WAITING", "ALLOCATED", "MOVING", "STORED", "DISPATCHED"] },
+                  "clearance": { "enum": ["PENDING", "CLEARED", "HELD"] },
+                  "version": { "type": "integer", "minimum": 1 }
+                }
+              }
+            },
+            "resources": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["id", "type", "status", "health_pct", "fuel_pct", "version", "capability_links", "availability_windows"],
+                "properties": {
+                  "id": { "type": "string", "minLength": 1 },
+                  "type": { "enum": ["BERTH", "CRANE", "TRUCK", "RAIL_BAY", "GATE"] },
+                  "status": { "enum": ["AVAILABLE", "RESERVED", "OCCUPIED", "OPERATING", "RELEASED", "FAULT", "MAINTENANCE", "OFFLINE"] },
+                  "health_pct": { "type": ["number", "null"], "minimum": 0, "maximum": 100 },
+                  "fuel_pct": { "type": ["number", "null"], "minimum": 0, "maximum": 100 },
+                  "version": { "type": "integer", "minimum": 1 },
+                  "capability_links": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": ["capability_id", "capability_code", "starts_at", "ends_at"],
+                      "properties": {
+                        "capability_id": { "type": "integer", "minimum": 1 },
+                        "capability_code": { "type": "string", "minLength": 1 },
+                        "starts_at": { "$ref": "#/$defs/timestamp" },
+                        "ends_at": { "$ref": "#/$defs/timestamp" }
+                      }
+                    }
+                  },
+                  "availability_windows": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": ["starts_at", "ends_at", "kind"],
+                      "properties": {
+                        "starts_at": { "$ref": "#/$defs/timestamp" },
+                        "ends_at": { "$ref": "#/$defs/timestamp" },
+                        "kind": { "enum": ["AVAILABLE", "MAINTENANCE", "UNAVAILABLE"] }
+                      }
+                    }
+                  }
+                },
+                "description": "Resource position is intentionally excluded; its JSON coordinate system is unspecified. No telemetry freshness is implied."
+              }
+            },
+            "duration_profiles": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["id", "operation_code", "role_code", "capability_id", "version", "duration_value", "duration_unit", "starts_at", "ends_at", "provenance_type", "approval_status"],
+                "properties": {
+                  "id": { "type": "integer", "minimum": 1 },
+                  "operation_code": { "type": "string", "minLength": 1 },
+                  "role_code": { "type": "string", "minLength": 1 },
+                  "capability_id": { "type": "integer", "minimum": 1 },
+                  "version": { "type": "integer", "minimum": 1 },
+                  "duration_value": { "type": "number", "exclusiveMinimum": 0 },
+                  "duration_unit": { "enum": ["SECOND", "MINUTE"] },
+                  "starts_at": { "$ref": "#/$defs/timestamp" },
+                  "ends_at": { "$ref": "#/$defs/timestamp" },
+                  "provenance_type": { "enum": ["MEASURED", "APPROVED_STUDY"] },
+                  "approval_status": { "const": "APPROVED" }
+                },
+                "description": "Only approved, non-synthetic profiles enter an optimization snapshot."
+              }
+            },
+            "reservations": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["id", "job_id", "visit_id", "resource_id", "starts_at", "ends_at", "status"],
+                "properties": {
+                  "id": { "type": "integer", "minimum": 1 },
+                  "job_id": { "type": ["integer", "null"] },
+                  "visit_id": { "type": ["integer", "null"] },
+                  "resource_id": { "type": "string" },
+                  "starts_at": { "$ref": "#/$defs/timestamp" },
+                  "ends_at": { "$ref": "#/$defs/timestamp" },
+                  "status": { "enum": ["PROPOSED", "ACTIVE", "COMPLETED", "CANCELLED"] }
+                },
+                "description": "Finite half-open interval [starts_at, ends_at); only ACTIVE reservations block current capacity."
+              }
+            },
+            "visits": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["id", "vessel_id", "eta", "ata", "departed_at", "status", "version"],
+                "properties": {
+                  "id": { "type": "integer", "minimum": 1 },
+                  "vessel_id": { "type": "integer", "minimum": 1 },
+                  "eta": { "$ref": "#/$defs/timestamp" },
+                  "ata": { "anyOf": [{ "$ref": "#/$defs/timestamp" }, { "type": "null" }] },
+                  "departed_at": { "anyOf": [{ "$ref": "#/$defs/timestamp" }, { "type": "null" }] },
+                  "status": { "enum": ["APPROACHING", "WAITING", "DOCKED", "OPERATING", "COMPLETED", "CANCELLED"] },
+                  "version": { "type": "integer", "minimum": 1 }
+                }
+              }
+            },
+            "yard_slots": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["id", "block", "capacity", "occupied"],
+                "properties": {
+                  "id": { "type": "string" },
+                  "block": { "type": "string" },
+                  "capacity": { "type": "integer", "minimum": 1 },
+                  "occupied": { "type": "integer", "minimum": 0 }
+                }
+              }
+            },
+            "dispatches": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["id", "container_id", "mode", "bay_id", "destination", "planned_at", "actual_at", "status"],
+                "properties": {
+                  "id": { "type": "integer", "minimum": 1 },
+                  "container_id": { "type": "string" },
+                  "mode": { "enum": ["RAIL", "ROAD"] },
+                  "bay_id": { "type": ["string", "null"] },
+                  "destination": { "type": "string" },
+                  "planned_at": { "$ref": "#/$defs/timestamp" },
+                  "actual_at": { "anyOf": [{ "$ref": "#/$defs/timestamp" }, { "type": "null" }] },
+                  "status": { "enum": ["PENDING", "DISPATCHED", "CANCELLED"] }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "optimizationResponse": {
+      "type": "object",
+      "additionalProperties": false,
+        "required": ["schema_version", "result_status", "solver_status", "execution_feasibility", "data_snapshot_at", "job_order", "proposed_assignments", "unassigned_jobs", "objective_value", "objective_configuration", "objective_stages", "lexicographic_optimality_established", "objective_metrics", "validation", "excluded_jobs", "solver_metadata", "unresolved_constraints"],
+      "properties": {
+        "schema_version": { "const": "1.0" },
+        "result_status": { "enum": ["PROPOSAL", "NO_SOLUTION", "NOT_RUN", "MODEL_UNSUPPORTED"] },
+        "solver_status": { "enum": ["OPTIMAL", "FEASIBLE", "INFEASIBLE", "UNKNOWN", "MODEL_INVALID", "NOT_RUN"] },
+        "execution_feasibility": { "const": "NOT_EVALUATED" },
+        "data_snapshot_at": { "anyOf": [{ "$ref": "#/$defs/timestamp" }, { "type": "null" }] },
+        "state_versions": { "type": "object", "additionalProperties": { "type": "integer", "minimum": 1 } },
+        "job_order": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["job_id", "rank", "deadline_at", "explanations"],
+            "properties": {
+              "job_id": { "type": "integer", "minimum": 1 },
+              "rank": { "type": "integer", "minimum": 1 },
+              "deadline_at": { "$ref": "#/$defs/timestamp" },
+              "explanations": { "type": "array", "items": { "$ref": "#/$defs/explanation" } }
+            }
+          }
+        },
+        "proposed_assignments": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["job_id", "resource_id", "starts_at", "ends_at", "duration_profile_id", "duration_profile_version"],
+            "properties": {
+              "job_id": { "type": "integer", "minimum": 1 },
+              "resource_id": { "type": "string", "minLength": 1 },
+              "starts_at": { "$ref": "#/$defs/timestamp" },
+              "ends_at": { "$ref": "#/$defs/timestamp" },
+              "duration_profile_id": { "type": "integer", "minimum": 1 },
+              "duration_profile_version": { "type": "integer", "minimum": 1 }
+            }
+          },
+          "description": "Candidate single-resource proposal assignments only; proposals require common validation and operator approval."
+        },
+        "unassigned_jobs": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["job_id", "reason"],
+            "properties": {
+              "job_id": { "type": "integer", "minimum": 1 },
+              "reason": { "$ref": "#/$defs/explanation" }
+            }
+          },
+          "description": "Eligible jobs left unassigned by the solver's capacity and objective decisions."
+        },
+        "objective_value": { "type": ["integer", "null"] },
+        "objective_configuration": { "$ref": "#/$defs/objectiveConfiguration" },
+        "objective_stages": { "type": "array", "items": { "$ref": "#/$defs/objectiveStage" } },
+        "lexicographic_optimality_established": { "type": "boolean" },
+        "objective_metrics": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "eligible_job_count": { "type": ["integer", "null"], "minimum": 0 },
+            "assigned_count": { "type": ["integer", "null"], "minimum": 0 },
+            "unassigned_count": { "type": ["integer", "null"], "minimum": 0 },
+            "total_tardiness_seconds": { "type": ["integer", "null"], "minimum": 0 },
+            "tardiness_objective_value": { "type": ["integer", "null"], "minimum": 0 },
+            "resource_idle_time_value": { "type": ["number", "integer", "null"], "minimum": 0 },
+            "objective_bound": { "type": ["number", "integer", "null"] },
+            "primary_objective_bound": { "type": ["number", "integer", "null"] },
+            "deadline_objective_policy": { "type": ["string", "null"] },
+            "deadline_policy_approval_reference": { "type": ["string", "null"] },
+            "deadline_policy_approval_verified": { "type": "boolean" }
+          }
+        },
+        "validation": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["status", "findings"],
+          "properties": {
+            "status": { "enum": ["VALID", "INVALID"] },
+            "findings": { "type": "array", "items": { "$ref": "#/$defs/solutionFinding" } }
+          }
+        },
+        "excluded_jobs": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["job_id", "reasons", "validation_findings"],
+            "properties": {
+              "job_id": { "type": "integer", "minimum": 1 },
+              "reasons": { "type": "array", "items": { "$ref": "#/$defs/explanation" } },
+              "validation_findings": { "type": "array", "items": { "$ref": "#/$defs/validationFinding" } }
+            }
+          }
+        },
+        "solver_metadata": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["ortools_version", "configured_limit_ms", "elapsed_ms", "solver_elapsed_ms", "model_build_elapsed_ms", "model_validation_elapsed_ms", "validation_elapsed_ms", "snapshot_preparation_ms", "num_search_workers", "random_seed", "max_jobs", "input_provenance"],
+          "properties": {
+            "ortools_version": { "type": ["string", "null"] },
+            "configured_limit_ms": { "type": ["integer", "null"], "minimum": 0 },
+            "elapsed_ms": { "type": ["number", "null"], "minimum": 0 },
+            "solver_elapsed_ms": { "type": "number", "minimum": 0 },
+            "model_build_elapsed_ms": { "type": "number", "minimum": 0 },
+            "model_validation_elapsed_ms": { "type": "number", "minimum": 0 },
+            "validation_elapsed_ms": { "type": "number", "minimum": 0 },
+            "snapshot_preparation_ms": { "type": ["number", "null"], "minimum": 0 },
+            "num_search_workers": { "type": "integer", "minimum": 1, "maximum": 8 },
+            "random_seed": { "type": "integer", "minimum": 0, "maximum": 2147483647 },
+            "max_jobs": { "type": "integer", "minimum": 1, "maximum": 100 },
+            "input_provenance": { "enum": ["OPERATIONAL_SNAPSHOT", "SYNTHETIC_BENCHMARK"] }
+          }
+        },
+        "unresolved_constraints": { "type": "array", "items": { "$ref": "#/$defs/explanation" } }
+      }
+    }
+  }
+}
