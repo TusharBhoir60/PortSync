@@ -1,6 +1,7 @@
 from datetime import datetime
 from decimal import Decimal
 from typing import Any, Literal
+import re
 from uuid import UUID
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
@@ -8,6 +9,7 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validato
 from app.schemas.common import ORMModel
 
 UserRole = Literal["ADMIN", "PORT_OPERATOR", "EQUIPMENT_OPERATOR", "YARD_OPERATOR", "CUSTOMS_DISPATCH"]
+AccountStatus = Literal["PENDING", "ACTIVE", "REJECTED", "DISABLED"]
 ResourceType = Literal["BERTH", "CRANE", "TRUCK", "RAIL_BAY", "GATE"]
 ResourceStatus = Literal["AVAILABLE", "RESERVED", "OCCUPIED", "OPERATING", "RELEASED", "FAULT", "MAINTENANCE", "OFFLINE"]
 VisitStatus = Literal["APPROACHING", "WAITING", "DOCKED", "OPERATING", "COMPLETED", "CANCELLED"]
@@ -24,39 +26,95 @@ TaskType = Literal["PLAN", "SIMULATION"]
 TaskStatus = Literal["QUEUED", "RUNNING", "DONE", "FAILED"]
 
 
-class UserCreate(BaseModel):
+_EMAIL_PATTERN = re.compile(
+    r"^[A-Za-z0-9!#$%&'*+/=?^_`{|}~.-]+@(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,63}$"
+)
+
+
+def normalize_email(value: str) -> str:
+    normalized = value.strip().lower()
+    local, separator, domain = normalized.partition("@")
+    if (
+        not separator
+        or len(normalized) > 320
+        or not _EMAIL_PATTERN.fullmatch(normalized)
+        or local.startswith(".")
+        or local.endswith(".")
+        or ".." in local
+        or len(local) > 64
+        or len(domain) > 253
+    ):
+        raise ValueError("email address is invalid")
+    return normalized
+
+
+class RegistrationCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     name: str = Field(min_length=1, max_length=200)
     email: str = Field(min_length=3, max_length=320)
-    password: str = Field(min_length=1)
+    password: str = Field(min_length=12, max_length=128)
+    password_confirmation: str = Field(min_length=12, max_length=128)
+
+    @model_validator(mode="after")
+    def validate_registration(self) -> "RegistrationCreate":
+        self.name = self.name.strip()
+        if not self.name:
+            raise ValueError("name must not be blank")
+        self.email = normalize_email(self.email)
+        if self.password != self.password_confirmation:
+            raise ValueError("password confirmation does not match")
+        return self
+
+
+class RegistrationPendingResponse(BaseModel):
+    message: str
+    account_status: Literal["PENDING"] = "PENDING"
+
+
+class UserCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(min_length=1, max_length=200)
+    email: str = Field(min_length=3, max_length=320)
+    password: str = Field(min_length=12, max_length=128)
     role: UserRole
 
     @model_validator(mode="after")
     def validate_email_shape(self) -> "UserCreate":
-        if "@" not in self.email or self.email.startswith("@") or self.email.endswith("@"):
-            raise ValueError("email must contain a local and domain part")
-        self.email = self.email.strip().lower()
+        self.email = normalize_email(self.email)
         return self
 
 
 class UserUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     name: str | None = Field(default=None, min_length=1, max_length=200)
     role: UserRole | None = None
-    active: bool | None = None
-    password: str | None = Field(default=None, min_length=1)
+    password: str | None = Field(default=None, min_length=12, max_length=128)
 
     @model_validator(mode="after")
     def require_field(self) -> "UserUpdate":
         if not self.model_fields_set:
             raise ValueError("at least one field is required")
+        if "role" in self.model_fields_set and self.role is None:
+            raise ValueError("role cannot be null")
         return self
+
+
+class UserApproval(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    role: UserRole
 
 
 class UserRead(ORMModel):
     id: int
     name: str
     email: str
-    role: UserRole
+    role: UserRole | None
     active: bool
+    account_status: AccountStatus
 
 
 class LoginRequest(BaseModel):

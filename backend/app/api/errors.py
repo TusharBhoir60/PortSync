@@ -24,12 +24,18 @@ def install_error_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(RequestValidationError)
     async def validation_error(_request: Request, exc: RequestValidationError) -> JSONResponse:
+        # Pydantic's default error structures include the rejected input value.
+        # Omit it globally so password-bearing request bodies are never echoed.
+        errors = [
+            {key: value for key, value in error.items() if key not in {"input", "ctx"}}
+            for error in exc.errors()
+        ]
         return JSONResponse(
             status_code=422,
             content={
                 "code": "VALIDATION_ERROR",
                 "message": "Request validation failed",
-                "details": {"errors": jsonable_encoder(exc.errors())},
+                "details": {"errors": jsonable_encoder(errors)},
             },
         )
 

@@ -1,14 +1,16 @@
 from typing import Any
 
 from fastapi import HTTPException
-from sqlalchemy import func
 from sqlalchemy.orm import Query
 
 from app.schemas.common import Page
 
 
 def page_query(query: Query, *, page: int, page_size: int) -> tuple[list[Any], int]:
-    total = query.order_by(None).with_entities(func.count()).scalar() or 0
+    # Query.with_entities(func.count()) can drop the FROM clause for simple
+    # ORM queries, making PostgreSQL return the count of an implicit row.
+    # Query.count() retains the query's FROM/filter clauses and counts rows.
+    total = query.order_by(None).count()
     rows = query.offset((page - 1) * page_size).limit(page_size).all()
     return rows, total
 

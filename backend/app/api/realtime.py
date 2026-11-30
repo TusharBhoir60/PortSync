@@ -23,6 +23,7 @@ logger = logging.getLogger("portsync.realtime.websocket")
 router = APIRouter(tags=["real-time events"])
 RESOURCE_STATE_READ_ROLES = frozenset(get_args(UserRole))
 AUTH_TIMEOUT_SECONDS = 5
+AUTH_RECHECK_INTERVAL_SECONDS = 30
 
 
 def create_async_redis_client() -> Redis:
@@ -60,7 +61,7 @@ async def _send_control_frame(websocket: WebSocket, frame: dict[str, Any]) -> bo
     return True
 
 
-async def _read_auth_role(websocket: WebSocket) -> str | None:
+async def _read_auth_frame(websocket: WebSocket) -> tuple[str, str] | None:
     try:
         message = await asyncio.wait_for(websocket.receive_json(), timeout=AUTH_TIMEOUT_SECONDS)
     except (asyncio.TimeoutError, WebSocketDisconnect, ValueError):
@@ -70,7 +71,8 @@ async def _read_auth_role(websocket: WebSocket) -> str | None:
     access_token = message.get("access_token")
     if not isinstance(access_token, str) or not access_token:
         return None
-    return await run_in_threadpool(_load_active_role, access_token)
+    role = await run_in_threadpool(_load_active_role, access_token)
+    return (access_token, role) if role is not None else None
 
 
 async def _wait_for_websocket_close(websocket: WebSocket) -> None:
@@ -94,12 +96,26 @@ async def _stream_subscription(
     websocket: WebSocket,
     pubsub: Any,
     disconnect_task: asyncio.Task[None],
+    access_token: str,
 ) -> None:
+    loop = asyncio.get_running_loop()
+    next_auth_check = loop.time() + AUTH_RECHECK_INTERVAL_SECONDS
     while True:
         if disconnect_task.done():
             return
 
-        message = await pubsub.get_message(ignore_subscribe_messages=True, timeout=0.25)
+        if loop.time() >= next_auth_check:
+            role = await run_in_threadpool(_load_active_role, access_token)
+            if role is None:
+                await _reject(websocket, 4401, "Authentication expired or account disabled")
+                return
+            if role not in RESOURCE_STATE_READ_ROLES:
+                await _reject(websocket, 4403, "Resource-state read access denied")
+                return
+            next_auth_check = loop.time() + AUTH_RECHECK_INTERVAL_SECONDS
+
+        timeout = min(0.25, max(0.01, next_auth_check - loop.time()))
+        message = await pubsub.get_message(ignore_subscribe_messages=True, timeout=timeout)
         if not message or message.get("type") != "message":
             continue
         raw_event = message.get("data")
@@ -122,10 +138,11 @@ async def resource_state_websocket(websocket: WebSocket) -> None:
     # Browser WebSocket APIs cannot set Authorization headers. Authenticate with
     # the same bearer token in the first frame, never in the URL or log output.
     await websocket.accept()
-    role = await _read_auth_role(websocket)
-    if role is None:
+    auth_frame = await _read_auth_frame(websocket)
+    if auth_frame is None:
         await _reject(websocket, 4401, "Authentication required")
         return
+    access_token, role = auth_frame
     if role not in RESOURCE_STATE_READ_ROLES:
         await _reject(websocket, 4403, "Resource-state read access denied")
         return
@@ -141,6 +158,13 @@ async def resource_state_websocket(websocket: WebSocket) -> None:
                 await pubsub.subscribe(RESOURCE_STATE_CHANNEL)
                 if not await _wait_for_subscription(pubsub, disconnect_task):
                     break
+                current_role = await run_in_threadpool(_load_active_role, access_token)
+                if current_role is None:
+                    await _reject(websocket, 4401, "Authentication expired or account disabled")
+                    break
+                if current_role not in RESOURCE_STATE_READ_ROLES:
+                    await _reject(websocket, 4403, "Resource-state read access denied")
+                    break
                 if not await _send_control_frame(
                     websocket,
                     {"type": "connection.ready", "schema_version": 1},
@@ -148,7 +172,7 @@ async def resource_state_websocket(websocket: WebSocket) -> None:
                     break
                 backoff = 0.25
                 reconnecting_notice_sent = False
-                await _stream_subscription(websocket, pubsub, disconnect_task)
+                await _stream_subscription(websocket, pubsub, disconnect_task, access_token)
                 break
             except (RedisError, OSError, asyncio.TimeoutError) as exc:
                 logger.warning(

@@ -1,6 +1,6 @@
 from functools import lru_cache
 
-from pydantic import SecretStr
+from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -17,6 +17,19 @@ class Settings(BaseSettings):
     mqtt_tls: bool = False
     mqtt_connect_timeout_seconds: float = 2.0
     access_token_ttl_seconds: int = 3600
+    registration_ip_limit: int = Field(default=10, ge=1, le=1000)
+    registration_email_limit: int = Field(default=3, ge=1, le=100)
+    registration_rate_window_seconds: int = Field(default=3600, ge=60, le=86400)
+    login_ip_limit: int = Field(default=30, ge=1, le=1000)
+    login_email_limit: int = Field(default=10, ge=1, le=100)
+    login_rate_window_seconds: int = Field(default=900, ge=60, le=86400)
+
+    @model_validator(mode="after")
+    def production_secret_required(self) -> "Settings":
+        if self.app_env.strip().lower() in {"production", "prod"}:
+            if self.auth_secret.get_secret_value() in {"local-development-only", "replace-with-a-random-local-secret"} or len(self.auth_secret.get_secret_value()) < 32:
+                raise ValueError("AUTH_SECRET must be configured with at least 32 characters in production")
+        return self
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore", case_sensitive=False)
 

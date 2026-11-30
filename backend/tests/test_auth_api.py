@@ -28,6 +28,7 @@ def user(session, *, role="PORT_OPERATOR", active=True):
         password_hash=hash_password("test-passphrase"),
         role=role,
         active=active,
+        account_status="ACTIVE" if active else "DISABLED",
     )
     session.add(account)
     session.flush()

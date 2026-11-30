@@ -23,6 +23,8 @@ def main() -> None:
             parser.error("password is empty or the confirmation does not match")
     elif not password:
         parser.error("password is empty")
+    if len(password) < 12 or len(password) > 128:
+        parser.error("password must contain between 12 and 128 characters")
 
     session = get_session_factory()()
     try:
@@ -32,6 +34,7 @@ def main() -> None:
             password_hash=hash_password(password),
             role="ADMIN",
             active=True,
+            account_status="ACTIVE",
         )
         session.add(user)
         session.flush()

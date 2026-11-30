@@ -2,13 +2,13 @@
 
 ## Status
 
-This is an interface inventory and behavioral contract synthesized from the supplied `portsync/docs/API.md` and JSON Schemas. It is not a complete OpenAPI specification: most business-route request/response schemas, session mechanics and role matrix remain unresolved. The Milestone 2 foundation implements the routes listed in the implementation section below; remaining routes are deferred until their contract details are resolved.
+This is an interface inventory and behavioral contract synthesized from the supplied `portsync/docs/API.md`, JSON Schemas, and later implemented milestones. It is not a complete OpenAPI specification: some business-route request/response schemas, session mechanics and role policy remain unresolved. Registration and account lifecycle routes are implemented in M4.8.2; see [account lifecycle documentation](../modules/account-lifecycle.md).
 
 The Milestone 3, Phase 3.3 audit of implemented identity and authorization behavior is documented in [identity-authorization-audit.md](identity-authorization-audit.md). The role scopes below remain implementation facts based on an assumed matrix, not owner-approved product policy.
 
 ## General rules
 
-- REST prefix: `/api`. Every endpoint except login requires authentication.
+- REST prefix: `/api`. The login and public registration endpoints are unauthenticated; all other endpoints require authentication.
 - Enforce role checks server-side on every write. Operational records currently follow the proposed role matrix from `portsync/docs/modules/safety-security.md`; owner confirmation is unresolved.
 - Error body: `{"code":"...","message":"...","details":{}}`.
 - Status families: `401/403` unauthenticated/forbidden, `404` not found, `409` stale/conflict/invalid state, `422` request validation.
@@ -21,9 +21,14 @@ The Milestone 3, Phase 3.3 audit of implemented identity and authorization behav
 | Method | Path | Purpose | Notes |
 |---|---|---|---|
 | `POST` | `/api/auth/login` | Sign in. | Request/session/refresh/logout semantics unspecified. |
+| `POST` | `/api/auth/register` | Submit a public registration request. | Accepts name/email/password/confirmation only; normalizes email; creates a PENDING account without a role or token; generic `202` response for new and duplicate addresses. |
 | `GET` | `/api/auth/me` | Return the authenticated user's current identity. | Requires an active bearer-authenticated user; returns only `id`, `name`, and verified database `role`. Missing, invalid, expired, or inactive-user tokens return `401`. |
-| `GET`, `POST` | `/api/users` | List/create users. | `ADMIN`; list supports pagination/search. |
-| `PATCH` | `/api/users/{id}` | Update user. | Admin scope assumed. |
+| `GET`, `POST` | `/api/users` | List/create users. | `ADMIN`; list is paginated/searchable and filterable by `account_status`; admin create remains active and role-bearing. |
+| `PATCH` | `/api/users/{id}` | Update user profile, password, or role. | `ADMIN`; direct status/active fields are rejected; role change is restricted to active users and audited, with last-admin protection. |
+| `POST` | `/api/users/{id}/approve` | Approve a pending registration and assign a role. | `ADMIN`; atomic activation, role assignment, and audit event. |
+| `POST` | `/api/users/{id}/reject` | Reject a pending registration. | `ADMIN`; status transition and audit event are atomic. |
+| `POST` | `/api/users/{id}/deactivate` | Disable an active account. | `ADMIN`; last active administrator cannot be disabled; status and audit event are atomic. |
+| `POST` | `/api/users/{id}/reactivate` | Reactivate a disabled account. | `ADMIN`; retains its assigned role; status and audit event are atomic. |
 | `GET`, `POST` | `/api/vessels` | List/register vessels. | Port operator write scope. |
 | `GET`, `PATCH`, `DELETE` | `/api/vessels/{id}` | Read/update/delete unused vessel. | Delete returns `409` when visits exist. |
 | `GET`, `POST` | `/api/visits` | List/register vessel visits. | ETA changes update berth proposal in a later planning workflow. |
@@ -111,6 +116,7 @@ Command JSON Schema is `portsync/contracts/command.schema.json`: `command_id` UU
 
 - `POST /api/auth/login` issues a signed, expiring bearer token. The first administrator is provisioned with `python -m app.create_admin`; there is no default credential.
 - `GET /api/auth/me` derives identity from the validated bearer token and active database user. Its response is exactly `{ "id": integer, "name": string, "role": UserRole }`; it does not expose email, active state, password hash, token claims, or credentials. Missing, invalid, expired, or inactive-user authentication returns the shared `401 UNAUTHENTICATED` envelope. The frontend uses this response as its only identity and role source; the endpoint does not create a new permission system.
+- M4.8.2 implements public registration and admin account lifecycle APIs. `users.account_status` is authoritative with `active` retained as a constrained compatibility projection. Login, `/me`, REST token resolution and periodic WebSocket revalidation require ACTIVE. Registration returns a generic pending response, does not issue a token, and cannot accept roles/status. See [account lifecycle implementation and limits](../modules/account-lifecycle.md).
 - `GET /api/resources` accepts `page` (default 1), `page_size` (default 20, max 100), `type`, `status`, and `search`. Its response includes `items`, `page`, `page_size`, and `total`.
 - Resource writes require `ADMIN`; resource reads require an authenticated active user. Update/delete use `If-Match` with the resource version; detail reads return that version in ETag.
 - `GET /api/events` accepts `page`, `page_size`, `entity_type`, `entity_id`, and `type`. Events have no update/delete endpoint.

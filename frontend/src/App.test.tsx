@@ -1,4 +1,4 @@
-import { cleanup, render, screen, within } from '@testing-library/react'
+import { act, cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -41,6 +41,7 @@ describe('authenticated foundation application shell', () => {
 
   afterEach(() => {
     cleanup()
+    vi.useRealTimers()
     clearAccessToken()
     vi.unstubAllGlobals()
     vi.restoreAllMocks()
@@ -201,6 +202,33 @@ describe('authenticated foundation application shell', () => {
 
     expect(await screen.findByRole('status', { name: 'Backend API readiness: Degraded' })).toBeInTheDocument()
     expect(await screen.findByText('unavailable')).toBeInTheDocument()
+  })
+
+  it('recovers the shell readiness state after a dependency recovers', async () => {
+    vi.useFakeTimers()
+    let readinessCalls = 0
+    vi.mocked(fetch).mockImplementation((input) => {
+      const url = String(input)
+      if (url.includes('/auth/me')) return Promise.resolve(response({ id: 7, name: 'Test Operator', role: 'PORT_OPERATOR' }))
+      if (url.includes('/health/ready')) {
+        readinessCalls += 1
+        return Promise.resolve(readinessCalls === 1 ? response(readiness(503), 503) : response(readiness()))
+      }
+      if (url.includes('/resources')) return Promise.resolve(response({ items: [], page: 1, page_size: 100, total: 0 }))
+      if (url.includes('/vessels')) return Promise.resolve(response({ items: [], page: 1, page_size: 20, total: 0 }))
+      if (url.includes('/visits')) return Promise.resolve(response({ items: [], page: 1, page_size: 5, total: 0 }))
+      if (url.includes('/jobs')) return Promise.resolve(response({ items: [], page: 1, page_size: 5, total: 0 }))
+      return Promise.resolve(response({ items: [], page: 1, page_size: 5, total: 0 }))
+    })
+    render(<MemoryRouter><App /></MemoryRouter>)
+
+    await act(async () => { await Promise.resolve(); await Promise.resolve() })
+    expect(screen.getByRole('status', { name: 'Backend API readiness: Degraded' })).toBeInTheDocument()
+    expect(readinessCalls).toBe(1)
+
+    await act(async () => { await vi.advanceTimersByTimeAsync(30_000) })
+    expect(screen.getByRole('status', { name: 'Backend API readiness: Ready' })).toBeInTheDocument()
+    expect(readinessCalls).toBe(2)
   })
 
   it('shows an unknown route after session verification', async () => {

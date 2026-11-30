@@ -19,6 +19,8 @@ import { VesselListPage } from './pages/VesselListPage'
 import { VisitDetailPage } from './pages/VisitDetailPage'
 import { VisitListPage } from './pages/VisitListPage'
 import { OptimizationWorkspace } from './pages/OptimizationWorkspace'
+import { RegistrationPage } from './pages/RegistrationPage'
+import { AccountManagementPage } from './pages/AccountManagementPage'
 import type { BackendReadinessState } from './types/system'
 
 function SystemPage() {
@@ -49,11 +51,23 @@ function PortOperatorOptimizationRoute() {
   return <OptimizationWorkspace />
 }
 
+function AdminAccountManagementRoute() {
+  const { status, hasRole } = useAuth()
+  if (status !== 'authenticated') {
+    return <p role="status" className="p-6 text-port-text-secondary">Verifying your PortSync role…</p>
+  }
+  if (!hasRole('ADMIN')) {
+    return <section role="alert" aria-labelledby="account-access-title" className="m-6 rounded-lg border border-port-critical bg-port-panel p-5"><h2 id="account-access-title" className="text-xl font-semibold text-white">Access denied</h2><p className="mt-2 text-sm text-port-text-secondary">Account management is available only to users with the verified ADMIN role.</p></section>
+  }
+  return <AccountManagementPage />
+}
+
 export default function App() {
   return (
     <AuthProvider>
       <Routes>
         <Route path="/login" element={<LoginPage />} />
+        <Route path="/register" element={<RegistrationPage />} />
         <Route element={<RequireAuth />}>
           <Route element={<AppLayout />}>
             <Route index element={<OperationsCenter />} />
@@ -71,6 +85,7 @@ export default function App() {
             <Route path="dispatches" element={<DispatchListPage />} />
             <Route path="dispatches/:dispatchId" element={<DispatchDetailPage />} />
             <Route path="optimization" element={<PortOperatorOptimizationRoute />} />
+            <Route path="accounts" element={<AdminAccountManagementRoute />} />
             <Route path="*" element={<NotFoundPage />} />
           </Route>
         </Route>

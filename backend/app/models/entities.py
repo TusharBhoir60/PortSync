@@ -27,17 +27,33 @@ from app.models.base import Base
 
 class User(Base):
     __tablename__ = "users"
-    __table_args__ = (CheckConstraint(
-        "role IN ('ADMIN','PORT_OPERATOR','EQUIPMENT_OPERATOR','YARD_OPERATOR','CUSTOMS_DISPATCH')",
-        name="ck_users_role",
-    ),)
+    __table_args__ = (
+        CheckConstraint(
+            "role IS NULL OR role IN ('ADMIN','PORT_OPERATOR','EQUIPMENT_OPERATOR','YARD_OPERATOR','CUSTOMS_DISPATCH')",
+            name="ck_users_role",
+        ),
+        CheckConstraint(
+            "account_status IN ('PENDING','ACTIVE','REJECTED','DISABLED')",
+            name="ck_users_account_status",
+        ),
+        CheckConstraint(
+            "(account_status = 'ACTIVE') = active",
+            name="ck_users_active_matches_account_status",
+        ),
+        CheckConstraint(
+            "account_status <> 'ACTIVE' OR role IS NOT NULL",
+            name="ck_active_users_have_role",
+        ),
+        Index("ix_users_account_status_id", "account_status", "id"),
+    )
 
     id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
     name: Mapped[str] = mapped_column(Text, nullable=False)
     email: Mapped[str] = mapped_column(Text, nullable=False, unique=True)
     password_hash: Mapped[str] = mapped_column(Text, nullable=False)
-    role: Mapped[str] = mapped_column(Text, nullable=False)
+    role: Mapped[str | None] = mapped_column(Text)
     active: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("true"))
+    account_status: Mapped[str] = mapped_column(Text, nullable=False, server_default="ACTIVE")
 
     decided_plans: Mapped[list[Plan]] = relationship(back_populates="decided_by_user")
     created_commands: Mapped[list[Command]] = relationship(back_populates="created_by_user")
