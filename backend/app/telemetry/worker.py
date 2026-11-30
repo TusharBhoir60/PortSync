@@ -3,13 +3,18 @@ from __future__ import annotations
 import logging
 import time
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
 from threading import Event
 
 import paho.mqtt.client as mqtt
+from sqlalchemy import select
 
 from app.core.config import get_settings
 from app.core.database import get_session_factory
-from app.telemetry.ingest import TelemetryRejected, ingest_message
+from app.models import Resource
+from app.realtime.contracts import ResourceStateEvent
+from app.realtime.publisher import publish_resource_state_event
+from app.telemetry.ingest import TelemetryRejected, ingest_message, parse_message
 
 logger = logging.getLogger("portsync.telemetry.worker")
 TELEMETRY_SUBSCRIPTIONS: tuple[tuple[str, int], ...] = (
@@ -178,8 +183,29 @@ def build_client() -> mqtt.Client:
             acknowledge(message)
             return
         try:
+            event_to_publish: ResourceStateEvent | None = None
             with get_session_factory().begin() as session:
+                parsed = parse_message(message.topic, bytes(message.payload))
+                resource = session.scalar(
+                    select(Resource)
+                    .where(Resource.id == parsed["resource_id"])
+                    .with_for_update()
+                )
+                previous_fuel = resource.fuel_pct if resource is not None else None
                 result = ingest_message(session, message.topic, bytes(message.payload))
+                if (
+                    result == "accepted"
+                    and resource is not None
+                    and resource.fuel_pct != previous_fuel
+                    and resource.fuel_pct is not None
+                ):
+                    event_to_publish = ResourceStateEvent.create(
+                        resource_id=resource.id,
+                        resource_type=resource.type,
+                        version=resource.version,
+                        state={"fuel_pct": float(resource.fuel_pct)},
+                        ts=datetime.now(timezone.utc),
+                    )
         except TelemetryRejected as exc:
             logger.warning(
                 "Telemetry message permanently rejected and discarded: "
@@ -206,6 +232,19 @@ def build_client() -> mqtt.Client:
         else:
             # Exiting sessionmaker.begin() commits before this ACK. If commit
             # failed, control reached the exception handler and no ACK occurs.
+            if event_to_publish is not None:
+                try:
+                    publish_resource_state_event(event_to_publish)
+                except Exception as exc:
+                    # Even an unexpected publisher exception occurs after the
+                    # authoritative commit and must not undo or mask it.
+                    logger.warning(
+                        "Resource-state notification failed after commit: "
+                        "resource_id=%s version=%s exception_type=%s",
+                        event_to_publish.data.resource_id,
+                        event_to_publish.data.version,
+                        type(exc).__name__,
+                    )
             logger.info(
                 "Telemetry message %s persisted/handled: topic=%s mid=%s qos=%s",
                 result,

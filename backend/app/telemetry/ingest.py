@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import math
 import re
+from decimal import Decimal
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
@@ -206,6 +207,6 @@ def ingest_message(session: Session, topic: str, payload: bytes, *, now: datetim
     )
     if latest and latest.device_id == message["device_id"] and latest.seq == message["seq"]:
         if message["metric"] == "fuel":
-            resource.fuel_pct = message["value"]
+            resource.fuel_pct = Decimal(str(message["value"]))
         return "accepted"
     return "late"
