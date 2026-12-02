@@ -112,7 +112,7 @@ npm run dev
 
 Vite proxies `/api` to `API_PROXY_TARGET` (default `http://localhost:8000`). `VITE_API_BASE_URL` controls the browser API prefix and defaults to `/api`.
 
-## Environment and local security
+## Environment ,local security
 
 Copy `.env.example` to `.env`; do not commit `.env`. The Compose ports bind to `127.0.0.1`. Mosquitto allows anonymous connections for this isolated local demo only. The sample database password and auth secret are development placeholders. Use TLS, per-device MQTT credentials/topic ACLs, managed secrets and a reviewed deployment configuration outside local development.
 
