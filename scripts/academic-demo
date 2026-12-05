@@ -1,0 +1,32 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+
+compose() {
+    docker compose -p portsync-academic --env-file .env.academic -f compose.academic.yml "$@"
+}
+
+case "${1:-}" in
+    secrets)
+        python3 - <<'PY'
+import os
+import secrets
+from uuid import uuid4
+
+keys = ["PG_ADMIN_PASSWORD", "DB_PASSWORD", "AUTH_SECRET", "ADMIN_PASSWORD",
+        "PORT_OPERATOR_PASSWORD", "YARD_OPERATOR_PASSWORD", "CUSTOMS_DISPATCH_PASSWORD"]
+try:
+    fd = os.open(".env.academic", os.O_WRONLY | os.O_EXCL | os.O_CREAT, 0o600)
+except FileExistsError:
+    raise SystemExit(".env.academic already exists; retain the original for this volume")
+with os.fdopen(fd, "w") as f:
+    print(f"DEMO_INSTANCE_ID={uuid4()}", file=f)
+    for key in keys:
+        print(f"DEMO_{key}={secrets.token_hex(32)}", file=f)
+PY
+        ;;
+    up) compose up --build --wait ;;
+    accounts) compose exec -T backend python -m app.academic_demo accounts < .env.academic ;;
+    ps|stop|down) compose "$1" ;;
+    *) echo 'Usage: scripts/academic-demo {secrets|up|accounts|ps|stop|down}' >&2; exit 2 ;;
+esac
