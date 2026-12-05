@@ -400,4 +400,18 @@ Created the isolated local Compose project and verified its guarded migrations a
 
 The backend suite passed 280 tests on disposable PostgreSQL 16.6, including ten new configuration/target checks. The frontend passed 280 tests and its TypeScript/Vite production build. The R0 logout assertion passed on the first R1 run. A backend rerun without the project-scoped PYTHONPATH stopped before collection because the host ROS plugin could not import lark. The isolated command uses PYTHONPATH=. and the existing venv. The first internal-only Compose network prevented host access to published ports. The verified configuration keeps data services internal and attaches the two web services to a second project bridge.
 
-R2 still requires the labelled synthetic input contract, fixture implementation and browser proposal. See the [demo runbook](academic-demo.md).
+### R2 academic scheduling dataset
+
+Seeded the isolated academic database with 27 resources, 3 vessels, 3 visits, 12 cleared containers, 8 yard slots, 8 pending jobs and 3 pending rail dispatches. The dataset links the jobs to one rail staging capability, two bay grants, one synthetic draft profile and two availability windows. A repeat invocation preserves operational edits, and expiry renewal appends a new window and profile version. See the [demo runbook](academic-demo.md).
+
+On December 5, 2026 the rebuilt demo returned eight eligible jobs with RB1 and RB2 as candidates. The browser requested a version 1.1 proposal for the 11:05–12:05 UTC horizon. CP-SAT returned `OPTIMAL` with eight assigned, zero unassigned and zero excluded. The independent validator returned `VALID`. A second check verified the 180-second durations, horizon bounds and lack of resource overlap. The browser displayed synthetic provenance on all eight rows.
+
+The backend passed 288 tests on disposable PostgreSQL 16.6. The frontend passed 280 tests on rerun, and the TypeScript/Vite production build passed. The first frontend run failed a dispatch request cancellation assertion in an unedited test. The standard database data-only digest matched before and after R2.
+
+### R3 academic browser acceptance
+
+Authenticated as `PORT_OPERATOR` in Chromium and traced job 1 through container `ACA-C01`, visit 1 and vessel 1. The dashboard showed four available cranes, zero operating trucks, zero equipment faults, three active visits and eight pending jobs. A future horizon of December 5, 2026, 18:00–19:00 UTC used the active fixture window and all eight ready jobs. CP-SAT returned `OPTIMAL` and the independent validator returned `VALID` with eight assigned and zero unassigned or excluded. Each assignment displayed profile 1 version 1 and `SYNTHETIC`. The intervals fit the requested horizon, lasted 180 seconds and did not overlap on either bay.
+
+The result now shows independent validation status even when there are no findings. A failed eligibility recheck preserves the selected jobs and clears the earlier preview, proposal selection and result. Browser checks covered role denials, invalid input, ineligibility, controlled API errors, manual retry and reload. Academic counts remained 8 jobs, 0 plans, 0 reservations, 0 commands, 86 events and 0 simulation runs. The academic and standard database digests matched their respective baselines.
+
+The focused backend and frontend suites passed 113 and 133 tests respectively. Full backend and frontend suites passed 288 and 281 tests, and the TypeScript/Vite build passed. The previously observed logout and dispatch cancellation assertions passed in R3. At 390 pixels, both tables scroll within the page. For R6, review direct links to job details, a less repetitive selection flow and compact assignment rows for narrow screens. See the [browser walkthrough](academic-demo.md#browser-walkthrough).

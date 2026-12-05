@@ -46,6 +46,38 @@ scripts/academic-demo down       # optional, removes demo containers and network
 
 Restart after either shutdown with `scripts/academic-demo up` and the original `.env.academic`. Removing volumes destroys the demo database and its marker. The standard stack has separate [startup instructions](../../README.md#start-the-standard-local-stack).
 
-## R2 handoff
+## Seed the R2 scenario
 
-Start any academic fixture command with `app.core.database.require_academic_database()` before writes. Use the guarded engine, idempotent records and audit events. Specify a separately reviewed contract for synthetic duration assumptions, including source, units, version, validity and visible synthetic labels in proposal results. Keep the existing duration-profile approval and live eligibility rules intact. Verify one single-resource proposal through the browser and prove that the same synthetic assumptions are rejected outside the demo. R1 contains no scheduling fixtures, measurements or executable plans.
+Run these commands from the repository root after provisioning the R1 accounts.
+
+```sh
+scripts/academic-demo up
+scripts/academic-demo fixture
+```
+
+If the demo is new, run `scripts/academic-demo accounts` after startup and before the fixture command. The fixture prints the saved UTC window, job IDs and duration profile version. It checks the database identity before writing and creates the dataset and audit records in one transaction. A repeat prints the saved manifest without editing records. Conflicting IDs or scheduling ranges abort the transaction. Resolve conflicts explicitly and rerun the command.
+
+## Browser walkthrough
+
+1. Sign in as the academic port operator at [the local demo](http://127.0.0.1:25173/login). In the Operations Center, check the terminal schematic and current counts. The fixture has four available cranes, three active visits and eight pending jobs.
+2. Open Jobs and follow job 1 to container `ACA-C01`, visit 1 and vessel 1. The separate Vessels, Visits, Containers, Yard and Dispatches views expose the persisted records.
+3. Check the fixture manifest and current job release, readiness and deadline times. Choose a current or future horizon inside the manifest bounds and leave enough time for the staging intervals. Review job deadlines before reusing a renewed window.
+4. Open Optimization. Select the manifest's jobs and enter the horizon in the browser timezone shown under the fields. The request converts those times to UTC. For the December 5, 2026 acceptance run, 18:00–19:00 UTC was 23:30 on December 5 to 00:30 on December 6 in Asia/Kolkata. Choose fresh times for later runs.
+5. Select **Check eligibility**, include the eligible jobs, and select **Request optimization proposal**. The run used a two-second budget, maximum 32 jobs, seed 0 and one search worker. RB1 and RB2 were candidates for all eight jobs.
+6. Inspect the returned UTC horizon, solver status, independent validation, counts and assignment rows. The academic result shows `ACADEMIC_SNAPSHOT`, the profile ID and version, and `SYNTHETIC` for each duration. Use an assignment's job ID in the Jobs view to follow its operational links. The proposal banner shows that execution feasibility is `NOT_EVALUATED`.
+
+A failed eligibility recheck keeps the job selection and clears the previous eligibility and proposal. Use **Retry eligibility check** before selecting jobs for another proposal. A page reload keeps the signed-in session and reloads the job list with an empty planning form.
+
+## Academic duration policy
+
+The fixture uses a 180-second illustrative rail staging interval. Its `DRAFT` profile has provenance `SYNTHETIC`, source `SYNTHETIC:academic-rail-staging-v1`, operation and capability `ACADEMIC_RAIL_STAGE`, and role `RAIL_BAY`. Eligibility requires the matching profile to cover the full requested horizon. The bay capability grants and availability windows must also cover each assignment. The solver is limited to proposals for this single resource role. The interval provides no measured duration or execution feasibility evidence.
+
+The exception requires R1's verified academic database and runtime. Standard and production eligibility accept only approved measured or approved-study durations. The existing profile approval route continues to reject synthetic profiles. Optimization requests use version `1.1` to receive the assignment's `duration_provenance` and support academic snapshot metadata. Standard version `1.0` requests keep their previous result shape.
+
+## Renew an expired window
+
+```sh
+scripts/academic-demo refresh-expired
+```
+
+After the saved seven-day window ends, this command appends a new profile version, bay grants and availability windows. It preserves the prior rows and all job, container, resource and dispatch edits, including dates and statuses. It refuses renewal if an earlier grant or availability window was revoked, cancelled or changed. Conflicting ranges abort the transaction. Review any changed records or expired job deadlines explicitly before reusing the jobs. The proposal objective may assign after a deadline and reports tardiness.
