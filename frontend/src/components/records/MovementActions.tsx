@@ -4,6 +4,7 @@ import { cancelDispatch, createDispatch, updateDispatch } from '../../api/servic
 import { cancelJob, createJob, updateJob } from '../../api/services/jobs'
 import { listResources } from '../../api/services/resources'
 import { addJobRequirement, listCapabilities, listJobRequirements, removeJobRequirement } from '../../api/services/schedulingData'
+import { academicExecution } from '../AcademicExecution'
 import { useAuth } from '../../auth/AuthContext'
 import { useApiQuery } from '../../hooks/useApiQuery'
 import type { DispatchMode, DispatchRecord, OperationalJob } from '../../types/api'
@@ -18,6 +19,13 @@ function ContainerReference({ id }: { id?: string }) {
 }
 
 export function JobActions({ record, refresh }: { record?: OperationalJob; refresh: () => void }) {
+  if (academicExecution && record && (record.status === 'PLANNED' || record.status === 'ACTIVE')) {
+    return (
+      <p role="status" className="rounded-lg border border-port-border bg-port-secondary px-4 py-3 text-sm text-slate-300">
+        Job {record.id} is {record.status}. Manage this assignment through the academic simulation controls below.
+      </p>
+    )
+  }
   return (
     <div className="flex flex-wrap gap-3">
       <RecordAction role="PORT_OPERATOR" label={record ? 'Edit job' : 'Create job'}

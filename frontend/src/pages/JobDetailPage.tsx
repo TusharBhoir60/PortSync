@@ -1,3 +1,4 @@
+import { AcademicPlans, academicExecution } from '../components/AcademicExecution'
 import { useCallback, type ReactNode } from 'react'
 import { JobActions, JobRequirements } from '../components/records/MovementActions'
 import { Link, useLocation, useParams } from 'react-router-dom'
@@ -39,6 +40,7 @@ export function JobDetailPage() {
       {job?.id === id && !error && <fieldset disabled={loading} className="min-w-0">
         <JobActions key={job.id} record={job} refresh={refetch} />
       </fieldset>}
+      {academicExecution && job?.id === id && !error && <AcademicPlans key={id} jobId={id} refresh={refetch} />}
       <Link to={returnTo} className="inline-flex rounded-sm text-sm font-medium text-cyan-200 hover:text-cyan-100 hover:underline focus:outline-2 focus:outline-offset-4 focus:outline-cyan-300">← Back to jobs</Link>
       {loading && <p role="status" className="rounded-lg border border-slate-800 bg-slate-950/60 px-4 py-5 text-sm text-slate-300">Loading job details…</p>}
       {!loading && error instanceof ApiError && error.status === 404 && <div role="alert" className="rounded-xl border border-slate-800 bg-slate-950/60 p-6"><p className="text-sm font-semibold uppercase tracking-[0.18em] text-amber-300">Job not found</p><h1 id="job-detail-heading" className="mt-2 text-2xl font-semibold text-white">No job record for ID {jobId}</h1><p className="mt-2 text-sm text-slate-400">The record may have been removed or the address may be incorrect.</p></div>}
