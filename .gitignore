@@ -14,3 +14,4 @@ dist/
 *.py[cod]
 *.egg-info/
 .DS_Store
+.playwright-mcp/

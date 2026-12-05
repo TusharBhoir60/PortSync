@@ -68,7 +68,11 @@ If the demo is new, run `scripts/academic-demo accounts` after startup and befor
 
 A failed eligibility recheck keeps the job selection and clears the previous eligibility and proposal. Use **Retry eligibility check** before selecting jobs for another proposal. A page reload keeps the signed-in session and reloads the job list with an empty planning form.
 
-To create a new academic staging job or manage records by role, see the [R4 operational workflow and API matrix](operational-management.md).
+7. For single-job synthetic proposals (`x-academic-proposal` header present), R5 exposes **Approve academic plan** to `PORT_OPERATOR`. Approving the plan creates a persisted `APPROVED` plan and `ACTIVE` bay reservation without emitting equipment or gate commands.
+8. Open `/jobs/<job_id>` as `PORT_OPERATOR` to drive the per-plan logical simulation clock (`Advance simulated time`, `Start simulated job`, `Complete simulated job`, or `Cancel planned job` while `PLANNED`). Generic job edit/readiness/cancel actions are disabled while an academic assignment is `PLANNED` or `ACTIVE`.
+9. After simulated completion, sign in as `CUSTOMS_DISPATCH`, create a pending `RAIL` dispatch for the same cleared container and staged bay, and confirm **Confirm simulated rail handoff** on `/dispatches/<dispatch_id>` to mark both dispatch and container `DISPATCHED` and decrement yard slot occupancy if assigned.
+
+For detailed R4/R5 operational rules, see the [R4 operational workflow and API matrix](operational-management.md) and the [R5 academic rail execution guide](../modules/academic-execution.md).
 
 ## Academic duration policy
 
