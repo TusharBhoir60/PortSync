@@ -1,0 +1,83 @@
+name: portsync-academic
+
+services:
+  postgres:
+    image: postgres:16.6-alpine
+    environment:
+      POSTGRES_DB: portsync_academic
+      POSTGRES_PASSWORD: ${DEMO_PG_ADMIN_PASSWORD:?initialize demo secrets}
+      DEMO_DB_PASSWORD: ${DEMO_DB_PASSWORD:?initialize demo secrets}
+      DEMO_INSTANCE_ID: ${DEMO_INSTANCE_ID:?initialize demo secrets}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./infra/academic/init-postgres.sh:/docker-entrypoint-initdb.d/10-academic.sh:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "academic_app", "-d", "portsync_academic"]
+      interval: 3s
+      timeout: 2s
+      retries: 20
+  redis:
+    image: redis:7.4.2-alpine
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+  mosquitto:
+    image: eclipse-mosquitto:2.0.21
+    volumes:
+      - ./infra/mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - mqtt-data:/mosquitto/data
+    healthcheck:
+      test: ["CMD", "mosquitto_pub", "-h", "localhost", "-t", "portsync/healthcheck", "-m", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+  backend:
+    build: ./backend
+    environment:
+      APP_ENV: academic-demo
+      ACADEMIC_DEMO: "true"
+      DEMO_INSTANCE_ID: ${DEMO_INSTANCE_ID:?initialize demo secrets}
+      AUTH_SECRET: ${DEMO_AUTH_SECRET:?initialize demo secrets}
+      DATABASE_URL: postgresql+psycopg://academic_app:${DEMO_DB_PASSWORD:?initialize demo secrets}@postgres:5432/portsync_academic
+      REDIS_URL: redis://redis:6379/0
+      MQTT_HOST: mosquitto
+    command: ["sh", "-ec", "python -c 'from app.core.database import require_academic_database; require_academic_database()' && alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port 8000"]
+    networks: [default, web]
+    ports: ["127.0.0.1:28000:8000"]
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+      mosquitto: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health/live', timeout=2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+  frontend:
+    build: ./frontend
+    environment:
+      VITE_API_BASE_URL: /api
+      API_PROXY_TARGET: http://backend:8000
+    networks: [default, web]
+    ports: ["127.0.0.1:25173:5173"]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5173/login').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    depends_on:
+      backend: {condition: service_healthy}
+
+networks:
+  default:
+    internal: true
+  web: {}
+
+volumes:
+  postgres-data:
+  redis-data:
+  mqtt-data:
