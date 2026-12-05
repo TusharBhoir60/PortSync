@@ -132,9 +132,10 @@ describe('OptimizationWorkspace', () => {
     expect((await screen.findAllByRole('status')).some((element) => /Solver status: OPTIMAL/.test(element.textContent ?? ''))).toBe(true)
     expect(screen.getByText('PROPOSAL ONLY — NOT APPROVED FOR EXECUTION')).toBeInTheDocument()
     expect(screen.getByText('execution_feasibility: NOT_EVALUATED')).toBeInTheDocument()
+    expect(screen.getByText('Independent validation: VALID')).toBeInTheDocument()
     expect(screen.getByText('T01')).toBeInTheDocument()
-    expect(screen.getByText(/Unassigned jobs/)).toBeInTheDocument()
     expect(screen.getByRole('cell', { name: /SYNTHETIC/ })).toBeInTheDocument()
+    expect(screen.getByText(/Unassigned jobs/)).toBeInTheDocument()
     expect(optimizationApi.requestOptimizationProposal).toHaveBeenCalledWith(expect.objectContaining({ job_ids: [1], objective_configuration: { primary: 'MINIMIZE_UNASSIGNED_JOBS', minimize_resource_idle_time: false } }))
   })
 
@@ -151,9 +152,27 @@ describe('OptimizationWorkspace', () => {
   it('renders the documented no-eligible result and exclusions without a fabricated assignment', () => {
     render(<ProposalResult result={proposal('NOT_RUN')} />)
     expect(screen.getByRole('heading', { name: 'No eligible jobs' })).toBeInTheDocument()
+    expect(screen.getByText('Independent validation: Not run')).toBeInTheDocument()
     expect(screen.getByText('No solver stages were run.')).toBeInTheDocument()
     expect(screen.queryByRole('table', { name: 'Proposed job and resource intervals' })).not.toBeInTheDocument()
     expect(screen.getByText('Required capability unavailable.')).toBeInTheDocument()
+  })
+
+  it('clears a prior proposal and its eligible selections when the recheck fails', async () => {
+    const user = await prepareProposalRequest()
+    await user.click(screen.getByRole('button', { name: 'Request optimization proposal' }))
+    await screen.findByRole('table', { name: 'Proposed job and resource intervals' })
+
+    vi.mocked(optimizationApi.checkSchedulingEligibility).mockRejectedValueOnce(new ApiError({
+      code: 'SERVICE_UNAVAILABLE', message: 'Unavailable', details: {},
+    }, 503))
+    await user.click(screen.getByRole('button', { name: 'Check eligibility' }))
+
+    expect(await screen.findByRole('button', { name: 'Retry eligibility check' })).toBeInTheDocument()
+    expect(screen.queryByRole('table', { name: 'Proposed job and resource intervals' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('checkbox', { name: 'Include eligible job 1 in proposal' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Request optimization proposal' })).not.toBeInTheDocument()
+    expect(screen.getByRole('checkbox', { name: 'Select job 1 for eligibility' })).toBeChecked()
   })
 
   it.each([

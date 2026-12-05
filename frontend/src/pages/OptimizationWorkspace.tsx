@@ -95,6 +95,7 @@ export function ProposalResult({ result }: { result: OptimizationApiResponse }) 
       </div>
       <div role="status" aria-live="polite" className="rounded-lg border border-port-border bg-port-secondary p-4">
         <h3 className="font-semibold text-white">{result.outcome === 'NO_ELIGIBLE_JOBS' ? 'No eligible jobs' : statusCopy[result.solver_status]}</h3>
+        <p className="mt-2 text-sm text-port-text-secondary">Independent validation: {result.validation.status === 'NOT_RUN' ? 'Not run' : result.validation.status}</p>
         <p className="mt-2 text-xs text-port-muted">Snapshot: {formatUtc(result.data_snapshot_at)} UTC · Source: {result.solver_metadata.input_provenance}</p>
       </div>
 
@@ -201,13 +202,11 @@ export function OptimizationWorkspace() {
       return
     }
     setEligibilityLoading(true)
-    setEligibilityError(null)
-    setOptimizationError(null)
-    setResult(null)
+    invalidateEligibility()
+    setFormError(null)
     try {
       const response = await checkSchedulingEligibility({ job_ids: candidateIds, starts_at: startIso, ends_at: endIso })
       setEligibility(response)
-      setProposalIds([])
     } catch (error) {
       setEligibilityError(errorText(error, 'eligibility'))
     } finally {
