@@ -51,7 +51,12 @@ function renderApp(route: string) {
   return render(<MemoryRouter initialEntries={[route]}><App /></MemoryRouter>)
 }
 
-describe('read-only job pages', () => {
+vi.mock(import('../api/services/schedulingData'), async importOriginal => ({
+  ...await importOriginal(),
+  listJobRequirements: vi.fn(async () => ({ items: [], page: 1, page_size: 100, total: 0 })),
+}))
+
+describe('job pages', () => {
   beforeEach(() => {
     clearAccessToken()
     setAccessToken('job-page-test-token')
@@ -88,7 +93,7 @@ describe('read-only job pages', () => {
     expect(screen.getAllByText('PENDING').length).toBeGreaterThan(0)
     expect(listJobs).toHaveBeenCalledWith({ page: 1, page_size: 20 }, expect.objectContaining({ signal: expect.any(AbortSignal) }))
     expect(screen.getByRole('link', { name: 'Jobs' })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /create|edit|cancel|assign|schedule|approve/i })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Create job' })).toBeInTheDocument()
   })
 
   it('shows an empty state', async () => {
@@ -192,7 +197,8 @@ describe('read-only job pages', () => {
     expect(screen.getAllByText('Not recorded')).toHaveLength(2)
     expect(screen.getByText('Resource assignment and plan details are not available through the current job API.')).toBeInTheDocument()
     expect(getJob).toHaveBeenCalledWith(61, expect.objectContaining({ signal: expect.any(AbortSignal) }))
-    expect(screen.queryByRole('button', { name: /create|edit|cancel|assign|schedule|approve/i })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Edit job' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /approve|start job|complete job/i })).not.toBeInTheDocument()
   })
 
   it('shows missing and forbidden job details', async () => {

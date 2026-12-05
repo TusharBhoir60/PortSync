@@ -3,6 +3,7 @@ from logging.config import fileConfig
 from alembic import context
 from sqlalchemy import engine_from_config, pool
 
+from app.core.academic import guard_academic_connections
 from app.core.config import get_settings
 from app.models.base import Base
 
@@ -23,6 +24,8 @@ def include_name(name: str, type_: str, _parent_names: dict[str, str]) -> bool:
 
 
 def run_migrations_offline() -> None:
+    if get_settings().academic_demo:
+        raise RuntimeError("Academic migrations require an identity-checked connection")
     context.configure(
         url=config.get_main_option("sqlalchemy.url"),
         target_metadata=target_metadata,
@@ -40,6 +43,7 @@ def run_migrations_online() -> None:
         prefix="sqlalchemy.",
         poolclass=pool.NullPool,
     )
+    guard_academic_connections(connectable, get_settings())
     with connectable.connect() as connection:
         context.configure(connection=connection, target_metadata=target_metadata, include_name=include_name)
         with context.begin_transaction():

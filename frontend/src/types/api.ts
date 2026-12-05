@@ -198,7 +198,7 @@ export interface SchedulingEligibilityResponse {
 }
 
 export interface OptimizationRequest {
-  schema_version: '1.0'
+  schema_version: '1.0' | '1.1'
   job_ids: number[]
   horizon: { starts_at: string; ends_at: string }
   solver_configuration: {
@@ -220,6 +220,7 @@ export interface OptimizationAssignment {
   ends_at: string
   duration_profile_id: number
   duration_profile_version: number
+  duration_provenance?: 'SYNTHETIC' | 'APPROVED_STUDY' | 'MEASURED'
 }
 
 export interface OptimizationExcludedJob {
@@ -241,7 +242,7 @@ export interface OptimizationObjectiveStage {
 }
 
 export interface OptimizationApiResponse {
-  schema_version: '1.0'
+  schema_version: '1.0' | '1.1'
   outcome: 'SOLVER_RESULT' | 'NO_ELIGIBLE_JOBS'
   result_status: 'PROPOSAL' | 'NO_SOLUTION' | 'NO_ELIGIBLE_JOBS'
   solver_status: 'OPTIMAL' | 'FEASIBLE' | 'INFEASIBLE' | 'UNKNOWN' | 'NOT_RUN'
@@ -286,7 +287,7 @@ export interface OptimizationApiResponse {
     num_search_workers: number
     random_seed: number
     max_jobs: number
-    input_provenance: 'OPERATIONAL_SNAPSHOT'
+    input_provenance: 'OPERATIONAL_SNAPSHOT' | 'ACADEMIC_SNAPSHOT'
   }
   unresolved_constraints: string[]
   validation: {

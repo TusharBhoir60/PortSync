@@ -14,6 +14,8 @@ This milestone adds authoritative configuration data and a read-only eligibility
 
 The migration adds these tables and indexes only. It does not seed capabilities, requirements, durations, calendars or synthetic “operational” values. Existing operational records are not backfilled or rewritten.
 
+The R2 fixture can supply a synthetic draft duration to eligibility in the verified academic environment. The exception is limited to its documented rail staging profile and two bays. The approval API continues to require measured or approved-study provenance. See the [academic demo runbook](../development/academic-demo.md).
+
 ## Eligibility preflight
 
 `POST /api/operations/scheduling/eligibility` accepts unique job IDs (maximum 100) and an aware start/end horizon. It reads one PostgreSQL repeatable-read, read-only snapshot and reports per job `ELIGIBLE`, `INELIGIBLE`, or `INDETERMINATE`, reason codes, role count, candidate resource IDs, and the applicable approved profile ID/version when found.

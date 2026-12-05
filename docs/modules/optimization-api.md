@@ -12,7 +12,7 @@ Authorization: Bearer <existing access token>
 Content-Type: application/json
 ```
 
-The route uses the existing `/api` namespace and declares `schema_version: "1.0"`; it does not introduce a parallel `/api/v1` namespace. FastAPI generates the runtime OpenAPI entry from the Pydantic models. An incompatible contract change requires a new schema version and coordinated API change.
+The request selects schema version `1.0` or `1.1`, and the response uses that version. Version `1.1` includes assignment duration provenance and is required for academic proposals. Version `1.0` retains the operational response shape. FastAPI generates the runtime OpenAPI entry from the Pydantic models.
 
 The proposed request contains only:
 
@@ -65,9 +65,9 @@ The response uses `schema_version: "1.0"` and exposes:
 - `outcome`, `result_status`, and the unmodified solver status for returned solver results (`OPTIMAL`, `FEASIBLE`, `INFEASIBLE`, or `UNKNOWN`). An API-level `NO_ELIGIBLE_JOBS` outcome uses `solver_status: "NOT_RUN"`, empty assignment/stage arrays, zero eligible/assigned/unassigned counts, and explicit exclusions. This avoids describing an empty problem as an optimal solver result. `MODEL_INVALID` and `MODEL_UNSUPPORTED` are internal failure outcomes mapped to the shared `500` error envelope, not successful proposal responses.
 - `execution_feasibility: "NOT_EVALUATED"` in every case.
 - The UTC snapshot timestamp and requested half-open horizon.
-- Proposed single-resource assignments with start/end and duration-profile ID/version, plus unassigned and excluded jobs with reasons.
+- Proposed single-resource assignments with start/end and duration-profile ID/version, plus unassigned and excluded jobs with reasons. Version `1.1` also returns `duration_provenance` on each assignment.
 - Effective objective configuration, per-stage requested flag/status/value/best bound/solver elapsed/model-validation elapsed/remaining budget/skip reason, lexicographic optimality flag, objective metrics, and effective solver settings.
-- Solver metadata: OR-Tools version, configured overall limit, route-handler `request_elapsed_ms`, solver-service `elapsed_ms`, CP-SAT elapsed, model-build and model-validation time, independent result-validation time, snapshot-preparation time, worker count, random seed, max-job limit, and `OPERATIONAL_SNAPSHOT` provenance. `request_elapsed_ms` starts after authentication and request validation and ends after service/response-model construction; it excludes response serialization, network delivery, and authentication dependency time.
+- Solver metadata includes OR-Tools version, configured overall limit, request, solver, model and validation timings, worker count, seed, job limit and snapshot provenance. Provenance is `OPERATIONAL_SNAPSHOT` for standard proposals or `ACADEMIC_SNAPSHOT` for proposals from the verified academic environment. `request_elapsed_ms` covers the route handler after authentication and request validation through response-model construction.
 - Independent validation status/findings and unresolved constraints.
 
 The API adapter maps the existing `OptimizationResult` dataclass to the wire contract. `assignments` are candidate intervals ordered by start time; they are not an EDF ranking. Responses always set `deadline_policy_approval_verified` to false and return a null deadline policy because this endpoint rejects soft-deadline references. Idle-time optimization remains explicitly skipped because approved operating calendars and idle semantics are absent.

@@ -2,7 +2,7 @@
 
 **Milestone:** M4.7.1 design, updated for M4.7.2 identity integration
 **Backend endpoint:** `POST /api/operations/scheduling/optimization`
-**Wire contract:** schema version `1.0` in [`optimization-api.schema.json`](../../contracts/optimization-api.schema.json)
+**Wire contract:** workspace requests schema version `1.1` in [`optimization-api.schema.json`](../../contracts/optimization-api.schema.json)
 
 This document specifies a frontend workflow for requesting and inspecting a CP-SAT proposal. It does not define approval, dispatch, assignment persistence, or execution behavior. The backend endpoint is the only source of optimization results. The UI must not calculate eligibility or solver outcomes itself.
 
@@ -67,7 +67,7 @@ Date-time controls interpret input in the browser's reported local timezone and 
 | `solver_metadata.elapsed_ms`, `solver_elapsed_ms` | Separate solver-service and CP-SAT search timings | Show distinct labels; do not conflate model preparation, result validation, or search time. |
 | `solver_metadata.model_build_elapsed_ms`, `model_validation_elapsed_ms`, `validation_elapsed_ms`, `snapshot_preparation_ms` | Optional technical timing details | A null snapshot duration is unavailable, not zero. |
 | `solver_metadata.random_seed`, `num_search_workers`, `max_jobs` | Effective solver configuration detail | No UI claim of cross-platform deterministic output. |
-| `solver_metadata.input_provenance` | “Operational snapshot” source label | Do not label as synthetic or live telemetry. |
+| `solver_metadata.input_provenance` | Source label from the backend | Academic proposals show `ACADEMIC_SNAPSHOT`. Assignment duration provenance appears in each row. |
 | `unresolved_constraints[]` | Expandable assumptions/limitations list | Preserve backend text. These are not inferred warnings or validation failures. |
 | `validation.status`, `findings[]` | Independent validation section | `NOT_RUN` occurs on the no-eligible short circuit. Findings expose code/message/job/resource only; no severity is supplied. |
 
@@ -80,8 +80,8 @@ Job summary fields (container, status, release, deadline) come from separately f
 | Authentication/role checking | Show a busy status while the existing session is checked and, once a role source exists, role is resolved. Do not show the workspace until role is exactly `PORT_OPERATOR`. |
 | Job list loading | Accessible `role="status"`; no selectable placeholder or fabricated job row. |
 | No jobs | Distinguish an empty job result from an empty current page using `Page.total`, as existing job views do. |
-| Eligibility preview pending | Keep existing rows visible but disable changes/submission until the response for the current selected IDs and horizon arrives. Cancel stale read requests when inputs change. |
-| Eligibility preview error | Preserve selected IDs; show standard API error and a manual **Retry eligibility check**. Do not treat failure as ineligible or eligible. |
+| Eligibility preview pending | Keep selected jobs visible and clear previously returned eligibility and proposal. Wait for the new response before allowing proposal submission. |
+| Eligibility preview error | Preserve selected jobs and keep proposal submission unavailable. Show the API error and a manual **Retry eligibility check**. |
 | No eligible selection | Explain from returned eligibility results; disable proposal submission until one or more returned `ELIGIBLE` IDs are selected. |
 | Optimization pending | One explicit POST; disable submit and announce “Optimization proposal requested.” No automatic retries or duplicate clicks. Solver may run longer than its configured budget at the HTTP layer. |
 | `OPTIMAL` | “Solver status: OPTIMAL” with objective hierarchy details; always retain proposal-only and `NOT_EVALUATED` warnings. Never say “optimal schedule” without qualification. |

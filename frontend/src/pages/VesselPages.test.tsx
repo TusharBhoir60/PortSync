@@ -38,7 +38,7 @@ function renderApp(route: string) {
   return render(<MemoryRouter initialEntries={[route]}><App /></MemoryRouter>)
 }
 
-describe('read-only vessel pages', () => {
+describe('vessel pages', () => {
   beforeEach(() => {
     clearAccessToken()
     setAccessToken('test-session-token')
@@ -72,7 +72,7 @@ describe('read-only vessel pages', () => {
     expect(tableRegion).toHaveAttribute('tabindex', '0')
     expect(tableRegion).toHaveClass('overflow-x-auto', 'focus-visible:outline-2')
     expect(listVessels).toHaveBeenCalledWith({ page: 1, page_size: 20 }, expect.objectContaining({ signal: expect.any(AbortSignal) }))
-    expect(screen.queryByRole('button', { name: /create|edit|delete/i })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Create vessel' })).toBeInTheDocument()
   })
 
   it('shows a clear empty state', async () => {

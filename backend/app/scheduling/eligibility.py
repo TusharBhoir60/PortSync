@@ -5,6 +5,7 @@ from psycopg.types.range import Range
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.core.config import get_settings
 from app.models import (
     Capability,
     Container,
@@ -17,7 +18,28 @@ from app.models import (
     ResourceCapability,
     VesselVisit,
 )
+from app.scheduling.academic_policy import (
+    ACADEMIC_BAYS, ACADEMIC_OPERATION, ACADEMIC_ROLE, ACADEMIC_SECONDS, ACADEMIC_SOURCE,
+)
 from app.schemas.scheduling_data import EligibilityItem, EligibilityRequest, EligibilityResponse
+
+
+def usable_duration_profile():
+    approved = (DurationProfile.approval_status == "APPROVED") & (
+        DurationProfile.provenance_type.in_(["MEASURED", "APPROVED_STUDY"])
+    )
+    if not get_settings().academic_demo:
+        return approved
+    return approved | (
+        (DurationProfile.approval_status == "DRAFT")
+        & (DurationProfile.provenance_type == "SYNTHETIC")
+        & (DurationProfile.source == ACADEMIC_SOURCE)
+        & (DurationProfile.operation_code == ACADEMIC_OPERATION)
+        & (DurationProfile.capability_id.in_(select(Capability.id).where(Capability.code == ACADEMIC_OPERATION)))
+        & (DurationProfile.role_code == ACADEMIC_ROLE)
+        & (DurationProfile.duration_unit == "SECOND")
+        & (DurationProfile.duration_value == ACADEMIC_SECONDS)
+    )
 
 
 def _covers_interval(period, start: datetime, end: datetime) -> bool:
@@ -126,7 +148,7 @@ def assess_scheduling_eligibility(db: Session, request: EligibilityRequest) -> E
                 DurationProfile.operation_code == requirement.operation_code,
                 DurationProfile.role_code == requirement.role_code,
                 DurationProfile.capability_id == requirement.capability_id,
-                DurationProfile.approval_status == "APPROVED",
+                usable_duration_profile(),
                 DurationProfile.effective_period.contains(
                     Range(request.starts_at, request.ends_at, bounds="[)")
                 ),
@@ -139,6 +161,10 @@ def assess_scheduling_eligibility(db: Session, request: EligibilityRequest) -> E
                 used_profile = profiles[0]
                 resources = db.scalars(select(Resource).where(Resource.status == "AVAILABLE")).all()
                 for resource in resources:
+                    if used_profile.provenance_type == "SYNTHETIC" and (
+                        resource.type != "RAIL_BAY" or resource.id not in ACADEMIC_BAYS
+                    ):
+                        continue
                     links = db.scalars(select(ResourceCapability).where(
                         ResourceCapability.resource_id == resource.id,
                         ResourceCapability.capability_id == requirement.capability_id,

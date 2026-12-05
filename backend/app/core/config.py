@@ -1,12 +1,16 @@
 from functools import lru_cache
+from uuid import UUID
 
 from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+from sqlalchemy.engine import make_url
 
 
 class Settings(BaseSettings):
     app_name: str = "PortSync API"
     app_env: str = "development"
+    academic_demo: bool = False
+    demo_instance_id: UUID | None = None
     auth_secret: SecretStr = SecretStr("local-development-only")
     database_url: str = "postgresql+psycopg://portsync:portsync-local@localhost:5432/portsync"
     redis_url: str = "redis://localhost:6379/0"
@@ -26,13 +30,27 @@ class Settings(BaseSettings):
     auth_rate_limit_redis_max_connections: int = Field(default=32, ge=1, le=256)
 
     @model_validator(mode="after")
-    def production_secret_required(self) -> "Settings":
-        if self.app_env.strip().lower() in {"production", "prod"}:
+    def validate_environment(self) -> "Settings":
+        if self.academic_demo != (self.app_env == "academic-demo"):
+            raise ValueError("ACADEMIC_DEMO requires the dedicated academic-demo environment")
+        if self.academic_demo:
+            url = make_url(self.database_url)
+            target = (url.host, url.port, url.database, url.username)
+            if (
+                self.demo_instance_id is None
+                or url.drivername != "postgresql+psycopg"
+                or target != ("postgres", 5432, "portsync_academic", "academic_app")
+                or url.query
+                or self.redis_url != "redis://redis:6379/0"
+                or (self.mqtt_host, self.mqtt_port) != ("mosquitto", 1883)
+            ):
+                raise ValueError("Invalid isolated academic service configuration")
+        if self.app_env.strip().lower() in {"production", "prod", "academic-demo"}:
             if self.auth_secret.get_secret_value() in {"local-development-only", "replace-with-a-random-local-secret"} or len(self.auth_secret.get_secret_value()) < 32:
-                raise ValueError("AUTH_SECRET must be configured with at least 32 characters in production")
+                raise ValueError("AUTH_SECRET must be configured with at least 32 characters in production or academic demo mode")
         return self
 
-    model_config = SettingsConfigDict(env_file=".env", extra="ignore", case_sensitive=False)
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore", case_sensitive=False, hide_input_in_errors=True)
 
 
 @lru_cache

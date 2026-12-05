@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { ContainerActions } from '../components/records/CargoActions'
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { ApiError } from '../api/client'
 import { listContainers } from '../api/services/containers'
@@ -80,8 +81,10 @@ export function ContainerListPage() {
       <header>
         <p className="text-sm font-semibold uppercase tracking-[0.2em] text-cyan-300">Operations</p>
         <h1 id="containers-heading" className="mt-2 text-3xl font-semibold tracking-tight text-white">Containers</h1>
-        <p className="mt-2 max-w-2xl text-sm text-slate-300">Browse container records and their recorded references. This view is read-only.</p>
+        <p className="mt-2 max-w-2xl text-sm text-slate-300">Browse container records and their recorded references.</p>
       </header>
+
+      <ContainerActions refresh={refetch} />
 
       <div className="space-y-4 rounded-xl border border-slate-800 bg-slate-950/50 p-4">
         <form onSubmit={applySearch} role="search" className="flex w-full gap-2 sm:max-w-lg">

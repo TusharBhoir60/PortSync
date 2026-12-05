@@ -20,6 +20,9 @@ Decisions distinguish source commitments from owner constraints. Assumed details
 | D-12 | Solver scope stays 4 berths, 4 cranes and 16 trucks. | Explicit owner constraint. |
 | D-13 | Operational target remains 5–7 minutes; source PRD's formal KPI is at most 7 minutes from ready-for-pickup to set-down. | Explicit owner constraint plus source PRD; lower threshold semantics unresolved. |
 | D-14 | Public registration must not choose an account role; a new registration is non-operational until administrator approval. | M4.8.1 product/security requirement; implementation and lifecycle schema remain pending. |
+| D-15 | Permit labelled synthetic scheduling assumptions only in the separately provisioned academic environment. R1 establishes runtime and database identity checks. R2 must define a demo-specific input contract and retain synthetic provenance through output. | Approved academic recovery scope. Production profile approval continues to require measured or approved-study provenance. |
+| D-16 | The verified academic runtime may use the R2 synthetic rail staging draft for RB1 and RB2. The scenario assumes a 180-second interval and publishes the source category in version 1.1 proposals. Window renewal appends scheduling configuration and preserves operational rows. | Illustrative academic input. The duration is unmeasured and restricted to the R2 staging scenario. |
+| D-17 | R4 management uses the existing record authorization, transitions and version rules. A stale response requires a deliberate reload. Clearance is a separate customs action, and the server maintains occupancy. | The browser can prepare records and request proposals through the current contracts. Execution requires a later milestone. |
 
 ## Implementation assumptions pending decision
 

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { VesselActions } from '../components/records/VesselActions'
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { ApiError } from '../api/client'
 import { listVessels } from '../api/services/vessels'
@@ -59,7 +60,7 @@ export function VesselListPage() {
         <div>
           <p className="text-sm font-semibold uppercase tracking-[0.2em] text-cyan-300">Operations</p>
           <h1 id="vessels-heading" className="mt-2 text-3xl font-semibold tracking-tight text-white">Vessels</h1>
-          <p className="mt-2 max-w-2xl text-sm text-slate-300">Browse registered vessels. This view is read-only.</p>
+          <p className="mt-2 max-w-2xl text-sm text-slate-300">Browse registered vessels.</p>
         </div>
         <form onSubmit={applySearch} role="search" className="flex w-full gap-2 sm:max-w-md">
           <label htmlFor="vessel-search" className="sr-only">Search vessels by name or IMO</label>
@@ -74,6 +75,8 @@ export function VesselListPage() {
           <button type="submit" className="rounded-lg bg-cyan-300 px-4 py-2 text-sm font-semibold text-slate-950 hover:bg-cyan-200 focus:outline-2 focus:outline-offset-2 focus:outline-cyan-200">Search</button>
         </form>
       </header>
+
+      <VesselActions refresh={refetch} />
 
       {loading && <p role="status" className="rounded-lg border border-slate-800 bg-slate-950/60 px-4 py-5 text-sm text-slate-300">Loading vessels…</p>}
 

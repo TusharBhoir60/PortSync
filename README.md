@@ -1,6 +1,6 @@
 # PortSync
 
-PortSync is a port resource platform for planning container moves across berths, cranes, trucks, yard and dispatch. The repository now includes Milestone 1 and **Milestone 2: Database and Core Backend**: PostgreSQL entities/migrations, authenticated resource APIs, operational event history and repeatable synthetic seed data. Scheduling and other business engines are not implemented.
+PortSync tracks container moves across berths, cranes, trucks, yard slots and dispatch. It includes authenticated operational records, a terminal visualization, EDF ordering and read-only CP-SAT proposals. An isolated academic environment supports role-based demonstrations. Simulated execution and plan approval are pending.
 
 ## Monorepo
 
@@ -19,12 +19,24 @@ docker-compose.yml    PostgreSQL, Redis, Mosquitto, backend, frontend
 - Node.js 20.19+ and npm 10+ for local frontend development (Compose uses the pinned Node image)
 - Python 3.10+ for local backend development (Compose uses Python 3.12)
 
-## Start the stack
+## Academic demo
+
+From the repository root, create local credentials once, then start and initialize the dedicated Compose project.
+
+```sh
+scripts/academic-demo secrets
+scripts/academic-demo up
+scripts/academic-demo accounts
+```
+
+Open the [academic login](http://127.0.0.1:25173/login). The backend is at [academic readiness](http://127.0.0.1:28000/api/health/ready). The four login names, corresponding local password keys, isolation checks and restart procedure are in the [academic demo runbook](docs/development/academic-demo.md).
+
+## Start the standard local stack
 
 From this directory:
 
 ```bash
-cp .env.example .env
+test -f .env || cp .env.example .env
 docker compose up --build -d
 docker compose ps
 ```
@@ -59,10 +71,9 @@ docker compose exec backend python -m app.seed
 
 The seed command creates 4 berths, 4 cranes, 16 trucks, 2 rail bays, one gate, sample vessels and visits, containers, and yard slots. Each inserted synthetic row has a `SYNTHETIC_SEED` event with `details.source = "synthetic"` and seed-set name `milestone2-foundation`.
 
-Run the automated tests:
+Run frontend checks with the standard stack. Backend integration tests require a separately migrated disposable PostgreSQL database (see the test plan).
 
 ```bash
-docker compose exec backend pytest
 docker compose exec frontend npm test
 docker compose exec frontend npm run build
 ```

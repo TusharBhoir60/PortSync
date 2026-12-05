@@ -261,7 +261,8 @@ def test_request_defaults_and_unsupported_soft_deadline_reference_are_explicit()
         OptimizationApiRequest.model_validate(body)
 
 
-def test_successful_request_returns_validated_proposal_without_operational_writes(optimization_snapshot):
+@pytest.mark.parametrize("schema_version", ["1.0", "1.1"])
+def test_successful_request_returns_validated_proposal_without_operational_writes(optimization_snapshot, schema_version):
     db = optimization_snapshot
     headers = headers_for(db, "PORT_OPERATOR")
     actor_id = db.scalar(select(User.id).where(User.role == "PORT_OPERATOR").order_by(User.id.desc()))
@@ -277,10 +278,11 @@ def test_successful_request_returns_validated_proposal_without_operational_write
     now = datetime.now(UTC)
     response = request("POST", API_PATH, headers=headers, json=payload(
         [job.id], starts_at=now - timedelta(minutes=1), ends_at=now + timedelta(minutes=30),
+        schema_version=schema_version,
     ))
     assert response.status_code == 200, response.text
     body = response.json()
-    assert body["schema_version"] == "1.0"
+    assert body["schema_version"] == schema_version
     assert body["outcome"] == "SOLVER_RESULT"
     assert body["result_status"] == "PROPOSAL"
     assert body["solver_status"] in {"OPTIMAL", "FEASIBLE"}
@@ -290,6 +292,10 @@ def test_successful_request_returns_validated_proposal_without_operational_write
     assert body["solver_metadata"]["input_provenance"] == "OPERATIONAL_SNAPSHOT"
     assert body["data_snapshot_at"]
     assert len(body["assignments"]) == 1
+    if schema_version == "1.1":
+        assert body["assignments"][0]["duration_provenance"] == "APPROVED_STUDY"
+    else:
+        assert "duration_provenance" not in body["assignments"][0]
     assert body["assignments"][0]["resource_id"] == resource.id
     assert body["objective_configuration"]["soft_deadline_policy"] is None
     counts_after = {

@@ -107,6 +107,7 @@ def _no_eligible_response(
 ) -> OptimizationApiResponse:
     snapshot_ms = problem.snapshot_preparation_ms
     return OptimizationApiResponse(
+        schema_version=request.schema_version,
         outcome="NO_ELIGIBLE_JOBS",
         result_status="NO_ELIGIBLE_JOBS",
         solver_status="NOT_RUN",
@@ -146,7 +147,7 @@ def _no_eligible_response(
             num_search_workers=config.num_search_workers,
             random_seed=config.random_seed,
             max_jobs=config.max_jobs,
-            input_provenance="OPERATIONAL_SNAPSHOT",
+            input_provenance=problem.input_provenance,
         ),
         unresolved_constraints=["No selected jobs passed M4.3 eligibility; CP-SAT was not run."],
         validation=OptimizationValidationResult(status="NOT_RUN", findings=[]),
@@ -157,6 +158,7 @@ def _solver_response(
     request: OptimizationApiRequest,
     config: SolveConfig,
     result,
+    problem: OptimizationProblem,
 ) -> OptimizationApiResponse:
     if (
         result.result_status == "MODEL_UNSUPPORTED"
@@ -168,7 +170,9 @@ def _solver_response(
     if result.solver_status not in {"OPTIMAL", "FEASIBLE", "INFEASIBLE", "UNKNOWN"}:
         raise InvalidOptimizationResult("CP-SAT returned an unsupported result status")
 
+    provenance = {job.job_id: job.duration_profile_provenance for job in problem.jobs}
     return OptimizationApiResponse(
+        schema_version=request.schema_version,
         outcome="SOLVER_RESULT",
         result_status=result.result_status,
         solver_status=result.solver_status,
@@ -182,6 +186,7 @@ def _solver_response(
                 ends_at=item.ends_at,
                 duration_profile_id=item.duration_profile_id,
                 duration_profile_version=item.duration_profile_version,
+                duration_provenance=provenance[item.job_id] if request.schema_version == "1.1" else None,
             )
             for item in result.assignments
         ],
@@ -220,7 +225,7 @@ def _solver_response(
             num_search_workers=result.metadata.num_search_workers,
             random_seed=result.metadata.random_seed,
             max_jobs=result.metadata.max_jobs,
-            input_provenance="OPERATIONAL_SNAPSHOT",
+            input_provenance=problem.input_provenance,
         ),
         unresolved_constraints=list(result.unresolved_constraints),
         validation=OptimizationValidationResult(
@@ -272,4 +277,4 @@ def create_optimization_response(request: OptimizationApiRequest) -> Optimizatio
         )
 
     result = solve_cp_sat(problem, config)
-    return _solver_response(request, config, result)
+    return _solver_response(request, config, result, problem)

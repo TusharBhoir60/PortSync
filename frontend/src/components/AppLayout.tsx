@@ -16,6 +16,7 @@ const navigation: { to: string; label: string; icon: IconName; end?: boolean }[]
   { to: '/dispatches', label: 'Dispatches', icon: 'dispatches' },
   { to: '/optimization', label: 'Optimization', icon: 'optimization' },
   { to: '/accounts', label: 'Account management', icon: 'accounts' },
+  { to: '/resources', label: 'Resources', icon: 'yard' },
 ]
 
 const pageTitles: Record<string, string> = {
@@ -27,6 +28,7 @@ const pageTitles: Record<string, string> = {
   '/yard': 'Yard slots',
   '/jobs': 'Jobs',
   '/dispatches': 'Dispatches',
+  '/resources': 'Resources',
   '/optimization': 'Optimization proposal',
   '/accounts': 'Account management',
 }
@@ -38,6 +40,7 @@ const detailPageTitles: Array<{ match: RegExp; title: string }> = [
   { match: /^\/yard\/[^/]+$/, title: 'Yard slot details' },
   { match: /^\/jobs\/[^/]+$/, title: 'Job details' },
   { match: /^\/dispatches\/[^/]+$/, title: 'Dispatch details' },
+  { match: /^\/resources\/[^/]+$/, title: 'Resource details' },
 ]
 
 export function pageTitleForPath(pathname: string): string {
@@ -195,7 +198,7 @@ export function AppLayout() {
         <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-3 py-5">
           <p className={`mb-2 px-3 text-[10px] font-semibold uppercase tracking-[0.17em] text-port-muted ${collapsed ? 'lg:sr-only' : ''}`}>Operations</p>
           <nav aria-label="Primary navigation" className="space-y-1">
-            {navigation.filter(({ to }) => (to !== '/optimization' || hasRole('PORT_OPERATOR')) && (to !== '/accounts' || hasRole('ADMIN'))).map(({ to, label, icon, end }) => (
+            {navigation.filter(({ to }) => (to !== '/optimization' || hasRole('PORT_OPERATOR')) && (!['/accounts', '/resources'].includes(to) || hasRole('ADMIN'))).map(({ to, label, icon, end }) => (
               <NavLink
                 key={to}
                 to={to}
@@ -281,7 +284,7 @@ export function AppLayout() {
             <Outlet context={backendReadiness} />
           </div>
           <footer className="py-4 text-center text-xs text-port-muted">
-            PortSync · Vessel, visit, container, yard-slot, job, and dispatch records, read-only
+            PortSync · Operational records
           </footer>
         </main>
       </div>

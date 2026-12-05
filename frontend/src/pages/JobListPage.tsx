@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { JobActions } from '../components/records/MovementActions'
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { ApiError } from '../api/client'
 import { listJobs } from '../api/services/jobs'
@@ -105,8 +106,10 @@ export function JobListPage() {
       <header>
         <p className="text-sm font-semibold uppercase tracking-[0.2em] text-cyan-300">Operations</p>
         <h1 id="jobs-heading" className="mt-2 text-3xl font-semibold tracking-tight text-white">Jobs</h1>
-        <p className="mt-2 max-w-2xl text-sm text-slate-300">Browse operational job records. Timestamps are displayed in your local time. This view is read-only.</p>
+        <p className="mt-2 max-w-2xl text-sm text-slate-300">Browse operational job records. Timestamps are displayed in your local time.</p>
       </header>
+
+      <JobActions refresh={refetch} />
 
       <div className="grid gap-4 rounded-xl border border-slate-800 bg-slate-950/50 p-4 sm:grid-cols-2 xl:grid-cols-4">
         <div>
