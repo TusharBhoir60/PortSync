@@ -1,5 +1,8 @@
 # Development roadmap
 
+**Academic recovery status.** R1 establishes the isolated local environment and role accounts. R2 owns synthetic scheduling inputs and the first browser proposal. See the [demo runbook](academic-demo.md).
+
+
 Dates, owners, budget and team assignments are not set in the source material. Phase order follows the supplied roadmap; MVP ends at Phase 4.
 
 ## Phase 0 — resolve requirements and prove rules
