@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { DispatchActions } from '../components/records/MovementActions'
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { ApiError } from '../api/client'
 import { listDispatches } from '../api/services/dispatches'
@@ -86,8 +87,10 @@ export function DispatchListPage() {
       <header>
         <p className="text-sm font-semibold uppercase tracking-[0.2em] text-cyan-300">Operations</p>
         <h1 id="dispatches-heading" className="mt-2 text-3xl font-semibold tracking-tight text-white">Dispatches</h1>
-        <p className="mt-2 max-w-2xl text-sm text-slate-300">Browse dispatch records and their recorded references. Timestamps are displayed in your local time. This view is read-only.</p>
+        <p className="mt-2 max-w-2xl text-sm text-slate-300">Browse dispatch records and their recorded references. Timestamps are displayed in your local time.</p>
       </header>
+
+      <DispatchActions refresh={refetch} />
 
       <div className="space-y-4 rounded-xl border border-slate-800 bg-slate-950/50 p-4">
         <div className="grid gap-4 sm:grid-cols-2">

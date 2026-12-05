@@ -62,7 +62,7 @@ function renderApp(route: string) {
   return render(<MemoryRouter initialEntries={[route]}><App /></MemoryRouter>)
 }
 
-describe('read-only vessel visit pages', () => {
+describe('vessel visit pages', () => {
   beforeEach(() => {
     clearAccessToken()
     setAccessToken('visit-page-test-token')
@@ -96,7 +96,7 @@ describe('read-only vessel visit pages', () => {
     expect(screen.getByText('General cargo')).toBeInTheDocument()
     expect(screen.getByText(formatLocalDateTime('2026-08-12T08:30:00Z'))).toBeInTheDocument()
     expect(listVisits).toHaveBeenCalledWith({ page: 1, page_size: 20 }, expect.objectContaining({ signal: expect.any(AbortSignal) }))
-    expect(screen.queryByRole('button', { name: /create|edit|cancel|delete/i })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Register visit' })).toBeInTheDocument()
   })
 
   it('shows an empty state when no visits match', async () => {

@@ -1,4 +1,5 @@
 import { useCallback } from 'react'
+import { VesselActions } from '../components/records/VesselActions'
 import { Link, useLocation, useParams } from 'react-router-dom'
 import { ApiError } from '../api/client'
 import { getVessel } from '../api/services/vessels'
@@ -28,6 +29,9 @@ export function VesselDetailPage() {
 
   return (
     <section className="space-y-6" aria-labelledby="vessel-detail-heading">
+      {vessel?.id === id && !error && <fieldset disabled={loading} className="min-w-0">
+        <VesselActions key={vessel.id} record={vessel} refresh={refetch} returnTo={returnTo} />
+      </fieldset>}
       <Link to={returnTo} className="inline-flex rounded-sm text-sm font-medium text-cyan-200 hover:text-cyan-100 hover:underline focus:outline-2 focus:outline-offset-4 focus:outline-cyan-300">
         ← Back to vessels
       </Link>

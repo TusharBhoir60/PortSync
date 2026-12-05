@@ -1,4 +1,5 @@
 import { useCallback, type ReactNode } from 'react'
+import { YardActions } from '../components/records/CargoActions'
 import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom'
 import { ApiError } from '../api/client'
 import { listContainers } from '../api/services/containers'
@@ -55,6 +56,9 @@ export function YardDetailPage() {
 
   return (
     <section className="space-y-6" aria-labelledby="yard-detail-heading">
+      {slot?.id === slotId && !error && <fieldset disabled={loading} className="min-w-0">
+        <YardActions key={slot.id} record={slot} refresh={refetch} returnTo={returnTo} />
+      </fieldset>}
       <Link to={returnTo} className="inline-flex rounded-sm text-sm font-medium text-cyan-200 hover:text-cyan-100 hover:underline focus:outline-2 focus:outline-offset-4 focus:outline-cyan-300">← Back to yard slots</Link>
       {loading && <p role="status" className="rounded-lg border border-slate-800 bg-slate-950/60 px-4 py-5 text-sm text-slate-300">Loading yard-slot details…</p>}
       {!loading && error instanceof ApiError && error.status === 404 && <div role="alert" className="rounded-xl border border-slate-800 bg-slate-950/60 p-6"><p className="text-sm font-semibold uppercase tracking-[0.18em] text-amber-300">Yard slot not found</p><h1 id="yard-detail-heading" className="mt-2 text-2xl font-semibold text-white">No yard-slot record for ID {slotId}</h1><p className="mt-2 text-sm text-slate-400">The record may have been removed or the address may be incorrect.</p></div>}

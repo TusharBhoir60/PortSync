@@ -21,6 +21,7 @@ import { VisitListPage } from './pages/VisitListPage'
 import { OptimizationWorkspace } from './pages/OptimizationWorkspace'
 import { RegistrationPage } from './pages/RegistrationPage'
 import { AccountManagementPage } from './pages/AccountManagementPage'
+import { ResourceManagementPage } from './pages/ResourceManagementPage'
 import type { BackendReadinessState } from './types/system'
 
 function SystemPage() {
@@ -86,6 +87,8 @@ export default function App() {
             <Route path="dispatches/:dispatchId" element={<DispatchDetailPage />} />
             <Route path="optimization" element={<PortOperatorOptimizationRoute />} />
             <Route path="accounts" element={<AdminAccountManagementRoute />} />
+            <Route path="resources" element={<ResourceManagementPage />} />
+            <Route path="resources/:resourceId" element={<ResourceManagementPage />} />
             <Route path="*" element={<NotFoundPage />} />
           </Route>
         </Route>

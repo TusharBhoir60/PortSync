@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { YardActions } from '../components/records/CargoActions'
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { ApiError } from '../api/client'
 import { listYardSlots } from '../api/services/yard'
@@ -72,8 +73,10 @@ export function YardListPage() {
       <header>
         <p className="text-sm font-semibold uppercase tracking-[0.2em] text-cyan-300">Operations</p>
         <h1 id="yard-heading" className="mt-2 text-3xl font-semibold tracking-tight text-white">Yard slots</h1>
-        <p className="mt-2 max-w-2xl text-sm text-slate-300">Browse yard-slot records and recorded occupancy. This view is read-only.</p>
+        <p className="mt-2 max-w-2xl text-sm text-slate-300">Browse yard-slot records and recorded occupancy.</p>
       </header>
+
+      <YardActions refresh={refetch} />
 
       <div className="grid gap-4 rounded-xl border border-slate-800 bg-slate-950/50 p-4 sm:grid-cols-2">
         <div>

@@ -1,4 +1,5 @@
 import { useCallback } from 'react'
+import { VisitActions } from '../components/records/VesselActions'
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { ApiError } from '../api/client'
 import { listVisits } from '../api/services/visits'
@@ -84,8 +85,10 @@ export function VisitListPage() {
       <header>
         <p className="text-sm font-semibold uppercase tracking-[0.2em] text-cyan-300">Operations</p>
         <h1 id="visits-heading" className="mt-2 text-3xl font-semibold tracking-tight text-white">Vessel visits</h1>
-        <p className="mt-2 max-w-2xl text-sm text-slate-300">Browse vessel arrival and departure records. This view is read-only.</p>
+        <p className="mt-2 max-w-2xl text-sm text-slate-300">Browse vessel arrival and departure records.</p>
       </header>
+
+      <VisitActions refresh={refetch} />
 
       <div className="grid gap-4 rounded-xl border border-slate-800 bg-slate-950/50 p-4 sm:grid-cols-2">
         <div>
