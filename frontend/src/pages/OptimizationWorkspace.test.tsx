@@ -25,11 +25,11 @@ function eligibility(status: SchedulingEligibilityResponse['items'][number]['sta
 function proposal(status: OptimizationApiResponse['solver_status'] = 'OPTIMAL'): OptimizationApiResponse {
   const noEligible = status === 'NOT_RUN'
   return {
-    schema_version: '1.0', outcome: noEligible ? 'NO_ELIGIBLE_JOBS' : 'SOLVER_RESULT',
+    schema_version: '1.1', outcome: noEligible ? 'NO_ELIGIBLE_JOBS' : 'SOLVER_RESULT',
     result_status: noEligible ? 'NO_ELIGIBLE_JOBS' : status === 'INFEASIBLE' || status === 'UNKNOWN' ? 'NO_SOLUTION' : 'PROPOSAL',
     solver_status: status, execution_feasibility: 'NOT_EVALUATED', data_snapshot_at: '2026-11-30T00:00:00Z',
     horizon: { starts_at: '2026-11-30T01:00:00Z', ends_at: '2026-11-30T03:00:00Z' },
-    assignments: status === 'OPTIMAL' || status === 'FEASIBLE' ? [{ job_id: 1, resource_id: 'T01', starts_at: '2026-11-30T01:00:00Z', ends_at: '2026-11-30T01:30:00Z', duration_profile_id: 4, duration_profile_version: 2 }] : [],
+    assignments: status === 'OPTIMAL' || status === 'FEASIBLE' ? [{ job_id: 1, resource_id: 'T01', starts_at: '2026-11-30T01:00:00Z', ends_at: '2026-11-30T01:30:00Z', duration_profile_id: 4, duration_profile_version: 2, duration_provenance: 'SYNTHETIC' }] : [],
     unassigned_jobs: status === 'OPTIMAL' ? [{ job_id: 2, reason: 'No compatible interval was selected.' }] : [],
     excluded_jobs: noEligible || status === 'INFEASIBLE' ? [{ job_id: 3, reasons: ['Required capability unavailable.'], validation_status: 'INELIGIBLE' }] : [],
     objective_value: status === 'OPTIMAL' ? 1 : null,
@@ -38,7 +38,7 @@ function proposal(status: OptimizationApiResponse['solver_status'] = 'OPTIMAL'):
     lexicographic_optimality_established: status === 'OPTIMAL',
     objective_metrics: { eligible_job_count: noEligible ? 0 : 2, assigned_count: status === 'OPTIMAL' || status === 'FEASIBLE' ? 1 : 0, unassigned_count: status === 'OPTIMAL' ? 1 : null, total_tardiness_seconds: null, tardiness_objective_value: null, resource_idle_time_value: null, objective_bound: 1, primary_objective_bound: 1, deadline_objective_policy: null, deadline_policy_approval_reference: null, deadline_policy_approval_verified: false },
     solver_configuration: { max_time_seconds: 2, max_jobs: 32, random_seed: 0, num_search_workers: 1 },
-    solver_metadata: { ortools_version: 'test-only', configured_limit_ms: 2000, request_elapsed_ms: 21, elapsed_ms: 17, solver_elapsed_ms: 12, model_build_elapsed_ms: 2, model_validation_elapsed_ms: 1, validation_elapsed_ms: 1, snapshot_preparation_ms: 3, num_search_workers: 1, random_seed: 0, max_jobs: 32, input_provenance: 'OPERATIONAL_SNAPSHOT' },
+    solver_metadata: { ortools_version: 'test-only', configured_limit_ms: 2000, request_elapsed_ms: 21, elapsed_ms: 17, solver_elapsed_ms: 12, model_build_elapsed_ms: 2, model_validation_elapsed_ms: 1, validation_elapsed_ms: 1, snapshot_preparation_ms: 3, num_search_workers: 1, random_seed: 0, max_jobs: 32, input_provenance: 'ACADEMIC_SNAPSHOT' },
     unresolved_constraints: ['Execution feasibility is not evaluated.'],
     validation: { status: noEligible ? 'NOT_RUN' : 'VALID', findings: [] },
   }
@@ -134,6 +134,7 @@ describe('OptimizationWorkspace', () => {
     expect(screen.getByText('execution_feasibility: NOT_EVALUATED')).toBeInTheDocument()
     expect(screen.getByText('T01')).toBeInTheDocument()
     expect(screen.getByText(/Unassigned jobs/)).toBeInTheDocument()
+    expect(screen.getByRole('cell', { name: /SYNTHETIC/ })).toBeInTheDocument()
     expect(optimizationApi.requestOptimizationProposal).toHaveBeenCalledWith(expect.objectContaining({ job_ids: [1], objective_configuration: { primary: 'MINIMIZE_UNASSIGNED_JOBS', minimize_resource_idle_time: false } }))
   })
 

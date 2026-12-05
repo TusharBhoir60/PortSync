@@ -15,6 +15,8 @@ from typing import Callable, Literal
 import ortools
 from ortools.sat.python import cp_model
 
+from app.scheduling.academic_policy import ACADEMIC_BAYS, ACADEMIC_SECONDS
+
 UTC = timezone.utc
 INT64_MAX = (1 << 63) - 1
 MAX_SOLVER_TIME_SECONDS = 300.0
@@ -146,7 +148,7 @@ class OptimizationProblem:
     active_reservations: tuple[ActiveReservation, ...] = ()
     excluded_jobs: tuple[ExcludedJob, ...] = ()
     objective_config: ObjectiveConfiguration = ObjectiveConfiguration()
-    input_provenance: Literal["OPERATIONAL_SNAPSHOT", "SYNTHETIC_BENCHMARK"] = "OPERATIONAL_SNAPSHOT"
+    input_provenance: Literal["OPERATIONAL_SNAPSHOT", "ACADEMIC_SNAPSHOT", "SYNTHETIC_BENCHMARK"] = "OPERATIONAL_SNAPSHOT"
     snapshot_preparation_ms: float | None = None
 
     def __post_init__(self) -> None:
@@ -196,7 +198,7 @@ class SolverMetadata:
     model_validation_elapsed_ms: float
     validation_elapsed_ms: float
     snapshot_preparation_ms: float | None
-    input_provenance: Literal["OPERATIONAL_SNAPSHOT", "SYNTHETIC_BENCHMARK"]
+    input_provenance: Literal["OPERATIONAL_SNAPSHOT", "ACADEMIC_SNAPSHOT", "SYNTHETIC_BENCHMARK"]
 
 
 @dataclass(frozen=True)
@@ -352,7 +354,7 @@ def _empty_result(
             input_provenance=(
                 problem.input_provenance
                 if isinstance(problem.input_provenance, str)
-                and problem.input_provenance in {"OPERATIONAL_SNAPSHOT", "SYNTHETIC_BENCHMARK"}
+                and problem.input_provenance in {"OPERATIONAL_SNAPSHOT", "ACADEMIC_SNAPSHOT", "SYNTHETIC_BENCHMARK"}
                 else "OPERATIONAL_SNAPSHOT"
             ),
         ),
@@ -390,9 +392,9 @@ def _validate(problem: OptimizationProblem, config: SolveConfig) -> str | None:
     if type(problem.objective_config.minimize_resource_idle_time) is not bool:
         return "resource idle objective toggle must be a boolean"
     if not isinstance(problem.input_provenance, str) or problem.input_provenance not in {
-        "OPERATIONAL_SNAPSHOT", "SYNTHETIC_BENCHMARK"
+        "OPERATIONAL_SNAPSHOT", "ACADEMIC_SNAPSHOT", "SYNTHETIC_BENCHMARK"
     }:
-        return "input provenance must be OPERATIONAL_SNAPSHOT or SYNTHETIC_BENCHMARK"
+        return "unsupported scheduling input provenance"
     if problem.snapshot_preparation_ms is not None and (
         not isinstance(problem.snapshot_preparation_ms, (int, float))
         or not math.isfinite(problem.snapshot_preparation_ms)
@@ -428,7 +430,11 @@ def _validate(problem: OptimizationProblem, config: SolveConfig) -> str | None:
             job.duration_profile_approval_status == "APPROVED"
             and job.duration_profile_provenance in {"MEASURED", "APPROVED_STUDY"}
         ) and not (
-            problem.input_provenance == "SYNTHETIC_BENCHMARK"
+            (problem.input_provenance == "SYNTHETIC_BENCHMARK" or (
+                problem.input_provenance == "ACADEMIC_SNAPSHOT"
+                and job.duration_seconds == ACADEMIC_SECONDS
+                and all(option.resource_id in ACADEMIC_BAYS for option in job.resource_options)
+            ))
             and job.duration_profile_approval_status == "DRAFT"
             and job.duration_profile_provenance == "SYNTHETIC"
         )
@@ -705,7 +711,11 @@ def validate_solution(problem: OptimizationProblem, result: OptimizationResult) 
             job.duration_profile_approval_status != "APPROVED"
             or job.duration_profile_provenance not in {"MEASURED", "APPROVED_STUDY"}
         ) and not (
-            problem.input_provenance == "SYNTHETIC_BENCHMARK"
+            (problem.input_provenance == "SYNTHETIC_BENCHMARK" or (
+                problem.input_provenance == "ACADEMIC_SNAPSHOT"
+                and job.duration_seconds == ACADEMIC_SECONDS
+                and assignment.resource_id in ACADEMIC_BAYS
+            ))
             and job.duration_profile_approval_status == "DRAFT"
             and job.duration_profile_provenance == "SYNTHETIC"
         ):

@@ -63,7 +63,7 @@ class OptimizationObjectiveResponseConfiguration(BaseModel):
 class OptimizationApiRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    schema_version: Literal["1.0"]
+    schema_version: Literal["1.0", "1.1"]
     job_ids: list[StrictInt] = Field(min_length=1, max_length=MAX_OPTIMIZATION_JOB_IDS)
     horizon: OptimizationHorizon
     solver_configuration: OptimizationSolverConfiguration
@@ -88,6 +88,9 @@ class OptimizationAssignment(BaseModel):
     starts_at: AwareDatetime
     ends_at: AwareDatetime
     duration_profile_id: int
+    duration_provenance: Literal["MEASURED", "APPROVED_STUDY", "SYNTHETIC"] | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
     duration_profile_version: int
 
 
@@ -158,7 +161,7 @@ class OptimizationSolverMetadata(BaseModel):
     num_search_workers: int = Field(ge=1, le=8)
     random_seed: int = Field(ge=0, le=(1 << 31) - 1)
     max_jobs: int = Field(ge=1, le=MAX_OPTIMIZATION_JOB_IDS)
-    input_provenance: Literal["OPERATIONAL_SNAPSHOT"]
+    input_provenance: Literal["OPERATIONAL_SNAPSHOT", "ACADEMIC_SNAPSHOT"]
 
 
 class OptimizationValidationFinding(BaseModel):
@@ -180,7 +183,7 @@ class OptimizationValidationResult(BaseModel):
 class OptimizationApiResponse(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    schema_version: Literal["1.0"] = API_SCHEMA_VERSION
+    schema_version: Literal["1.0", "1.1"] = API_SCHEMA_VERSION
     outcome: Literal["SOLVER_RESULT", "NO_ELIGIBLE_JOBS"]
     result_status: Literal["PROPOSAL", "NO_SOLUTION", "NO_ELIGIBLE_JOBS"]
     solver_status: Literal["OPTIMAL", "FEASIBLE", "INFEASIBLE", "UNKNOWN", "NOT_RUN"]

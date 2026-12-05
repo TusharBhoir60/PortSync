@@ -66,7 +66,7 @@ function toRequest(
   return {
     error: null,
     request: {
-      schema_version: '1.0',
+      schema_version: '1.1',
       job_ids: jobIds,
       horizon: { starts_at: start, ends_at: end },
       solver_configuration: { max_time_seconds: maxTime, max_jobs: maxJobs, random_seed: randomSeed, num_search_workers: workers },
@@ -100,7 +100,7 @@ export function ProposalResult({ result }: { result: OptimizationApiResponse }) 
 
       {result.assignments.length > 0 && <Section title="Proposed assignments">
         <div className="overflow-x-auto" tabIndex={0} aria-label="Scrollable proposed assignments table">
-          <table className="w-full min-w-[620px] text-left text-sm"><caption className="sr-only">Proposed job and resource intervals</caption><thead className="text-port-muted"><tr><th className="p-2">Job</th><th className="p-2">Resource</th><th className="p-2">Start (UTC)</th><th className="p-2">Finish (UTC)</th><th className="p-2">Duration profile</th></tr></thead><tbody>{result.assignments.map((item) => <tr key={`${item.job_id}-${item.resource_id}`} className="border-t border-port-border"><td className="p-2">{item.job_id}</td><td className="p-2">{item.resource_id}</td><td className="p-2">{formatUtc(item.starts_at)}</td><td className="p-2">{formatUtc(item.ends_at)}</td><td className="p-2">{item.duration_profile_id} · v{item.duration_profile_version}</td></tr>)}</tbody></table>
+          <table className="w-full min-w-[620px] text-left text-sm"><caption className="sr-only">Proposed job and resource intervals</caption><thead className="text-port-muted"><tr><th className="p-2">Job</th><th className="p-2">Resource</th><th className="p-2">Start (UTC)</th><th className="p-2">Finish (UTC)</th><th className="p-2">Duration profile</th></tr></thead><tbody>{result.assignments.map((item) => <tr key={`${item.job_id}-${item.resource_id}`} className="border-t border-port-border"><td className="p-2">{item.job_id}</td><td className="p-2">{item.resource_id}</td><td className="p-2">{formatUtc(item.starts_at)}</td><td className="p-2">{formatUtc(item.ends_at)}</td><td className="p-2">{item.duration_profile_id} · v{item.duration_profile_version} · {item.duration_provenance}</td></tr>)}</tbody></table>
         </div>
       </Section>}
 
@@ -225,7 +225,7 @@ export function OptimizationWorkspace() {
     setFormError(null)
     try {
       const response = await requestOptimizationProposal(request)
-      if (response.schema_version !== '1.0') throw new Error('Unsupported optimization response version.')
+      if (response.schema_version !== '1.1') throw new Error('Unsupported optimization response version.')
       setResult(response)
     } catch (error) {
       setOptimizationError(errorText(error, 'optimization'))

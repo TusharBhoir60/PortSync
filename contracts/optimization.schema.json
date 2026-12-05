@@ -256,7 +256,7 @@
                   "provenance_type": { "enum": ["MEASURED", "APPROVED_STUDY"] },
                   "approval_status": { "const": "APPROVED" }
                 },
-                "description": "Only approved, non-synthetic profiles enter an optimization snapshot."
+                "description": "This input schema describes operational profiles. The guarded academic adapter additionally accepts the R2 synthetic draft specified in docs/development/academic-demo.md."
               }
             },
             "reservations": {
@@ -444,7 +444,7 @@
             "num_search_workers": { "type": "integer", "minimum": 1, "maximum": 8 },
             "random_seed": { "type": "integer", "minimum": 0, "maximum": 2147483647 },
             "max_jobs": { "type": "integer", "minimum": 1, "maximum": 100 },
-            "input_provenance": { "enum": ["OPERATIONAL_SNAPSHOT", "SYNTHETIC_BENCHMARK"] }
+            "input_provenance": { "enum": ["OPERATIONAL_SNAPSHOT", "ACADEMIC_SNAPSHOT", "SYNTHETIC_BENCHMARK"] }
           }
         },
         "unresolved_constraints": { "type": "array", "items": { "$ref": "#/$defs/explanation" } }

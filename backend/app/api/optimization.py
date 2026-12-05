@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.api.dependencies import require_roles
+from app.core.config import get_settings
 from app.models import User
 from app.scheduling.optimization_api import (
     InvalidOptimizationResult,
@@ -29,6 +30,8 @@ def request_optimization_proposal(
 ) -> OptimizationApiResponse:
     """Return a validated, non-persistent CP-SAT proposal."""
 
+    if get_settings().academic_demo and payload.schema_version == "1.0":
+        raise HTTPException(status_code=422, detail="Academic proposals require schema version 1.1 for duration provenance")
     handler_started = time.perf_counter()
     if not _optimization_admission_lock.acquire(blocking=False):
         raise HTTPException(

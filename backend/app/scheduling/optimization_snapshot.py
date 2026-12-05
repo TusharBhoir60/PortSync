@@ -9,6 +9,7 @@ from psycopg.types.range import Range
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.config import get_settings
 from app.models import (
     DurationProfile,
     Job,
@@ -27,7 +28,7 @@ from app.scheduling.cp_sat import (
     SchedulableJob,
     TimeInterval,
 )
-from app.scheduling.eligibility import assess_scheduling_eligibility
+from app.scheduling.eligibility import assess_scheduling_eligibility, usable_duration_profile
 from app.schemas.scheduling_data import EligibilityRequest
 
 
@@ -88,10 +89,11 @@ def build_validated_optimization_problem(
         if len(requirements) != 1:
             raise RuntimeError("M4.3 eligibility admitted a job without exactly one resource role")
         requirement = requirements[0]
-        profile = db.get(DurationProfile, item.duration_profile_id)
+        profile = db.scalar(select(DurationProfile).where(
+            DurationProfile.id == item.duration_profile_id, usable_duration_profile()
+        ))
         if (
             profile is None
-            or profile.approval_status != "APPROVED"
             or profile.version != item.duration_profile_version
             or profile.capability_id != requirement.capability_id
             or profile.role_code != requirement.role_code
@@ -180,6 +182,7 @@ def build_validated_optimization_problem(
         data_snapshot_at=eligibility.data_snapshot_at,
         horizon=horizon,
         jobs=tuple(jobs),
+        input_provenance="ACADEMIC_SNAPSHOT" if get_settings().academic_demo else "OPERATIONAL_SNAPSHOT",
         active_reservations=active_reservations,
         excluded_jobs=tuple(excluded),
         objective_config=ObjectiveConfiguration(soft_deadline_policy=soft_deadline_policy),
