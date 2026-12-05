@@ -10,6 +10,7 @@ export type ApiQuery = Record<string, string | number | boolean | null | undefin
 export interface ApiRequestOptions {
   method?: HttpMethod
   body?: unknown
+  onResponseHeaders?: (headers: Headers) => void
   headers?: HeadersInit
   signal?: AbortSignal
   /** Optional per-request timeout. No timeout is imposed unless requested. */
@@ -183,6 +184,7 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
       }
       throw error
     }
+    options.onResponseHeaders?.(response.headers)
     return payload as T
   } catch (error) {
     if (error instanceof ApiError) throw error

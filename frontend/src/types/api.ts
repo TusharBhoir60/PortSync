@@ -242,6 +242,7 @@ export interface OptimizationObjectiveStage {
 }
 
 export interface OptimizationApiResponse {
+  approvalToken?: string
   schema_version: '1.0' | '1.1'
   outcome: 'SOLVER_RESULT' | 'NO_ELIGIBLE_JOBS'
   result_status: 'PROPOSAL' | 'NO_SOLUTION' | 'NO_ELIGIBLE_JOBS'

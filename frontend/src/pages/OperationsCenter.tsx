@@ -1,3 +1,4 @@
+import { academicExecution, AcademicPlans } from '../components/AcademicExecution'
 import { useCallback } from 'react'
 import { Link } from 'react-router-dom'
 import { ApiError } from '../api/client'
@@ -428,6 +429,7 @@ export function OperationsCenter() {
       </header>
 
       <OperationsKpis resources={resources} visits={visits} jobs={jobs} />
+      {academicExecution && <AcademicPlans />}
 
       <section aria-labelledby="terminal-layout-heading" className="min-w-0 space-y-3">
         <div>

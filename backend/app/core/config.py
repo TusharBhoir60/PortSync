@@ -10,6 +10,7 @@ class Settings(BaseSettings):
     app_name: str = "PortSync API"
     app_env: str = "development"
     academic_demo: bool = False
+    academic_proposal_ttl_seconds: int = Field(default=600, ge=1, le=3600)
     demo_instance_id: UUID | None = None
     auth_secret: SecretStr = SecretStr("local-development-only")
     database_url: str = "postgresql+psycopg://portsync:portsync-local@localhost:5432/portsync"

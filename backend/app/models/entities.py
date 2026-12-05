@@ -45,6 +45,7 @@ class User(Base):
             name="ck_active_users_have_role",
         ),
         Index("ix_users_account_status_id", "account_status", "id"),
+        Index("uq_users_normalized_email", text("lower(btrim(email))"), unique=True),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
@@ -373,6 +374,8 @@ class Plan(Base):
     __table_args__ = (
         CheckConstraint("method IN ('EDF','CP_SAT')", name="ck_plans_method"),
         CheckConstraint("status IN ('PROPOSED','APPROVED','REJECTED','STALE')", name="ck_plans_status"),
+        Index("uq_academic_proposal", text("(details->>'proposal_id')"), unique=True,
+              postgresql_where=text("details->>'kind' = 'academic_rail_v1'")),
         Index("ix_plans_status_created_at", "status", "created_at"),
     )
 

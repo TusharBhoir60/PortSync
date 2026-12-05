@@ -1,6 +1,6 @@
 from functools import lru_cache
 
-from sqlalchemy import Engine, create_engine
+from sqlalchemy import Engine, create_engine, event
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.academic import guard_academic_connections
@@ -20,7 +20,10 @@ def get_engine() -> Engine:
 
 @lru_cache
 def get_session_factory() -> sessionmaker[Session]:
-    return sessionmaker(bind=get_engine(), autoflush=False, expire_on_commit=False)
+    factory = sessionmaker(bind=get_engine(), autoflush=False, expire_on_commit=False)
+    from app.academic_execution import protect_assignments
+    event.listen(factory, "before_flush", protect_assignments)
+    return factory
 
 
 def require_academic_database() -> None:

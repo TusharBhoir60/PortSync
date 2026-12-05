@@ -104,3 +104,10 @@ The extension does not resolve canonical job eligibility, duration calibration, 
 - The jobs table has no direct resource reference. Resource assignments are represented by reservation rows/plans; no job resource assignment endpoint exists in this milestone.
 - The source enumerates states but does not define full transition graphs. The API permits cancellation for visits, jobs and pending dispatches; it rejects other status changes with `409` pending an approved transition contract. Container status progression is likewise rejected on update. Create accepts a valid enumerated initial status. This intentionally leaves state progression unresolved rather than inferring an operational graph.
 
+## R5 academic execution extension
+
+- Alembic revision `0005_academic_proposal_key` adds partial unique index `uq_academic_proposal` on `plans ((details->>'proposal_id')) WHERE details->>'kind' = 'academic_rail_v1'` to enforce idempotent academic plan approval at the database level.
+- Academic approvals store `APPROVED` `plans` rows with `method = 'CP_SAT'`, `state_versions` snapshot fingerprints, and `details` containing `kind: "academic_rail_v1"`, `proposal_id` (sha256 of signed token), `assignment`, `horizon`, logical simulation `clock`, `started_at` (when started), and `dispatch_id` (when handed off).
+- Each approved academic plan creates one half-open `[starts_at, ends_at)` `reservations` row (`ACTIVE`, then `COMPLETED` or `CANCELLED`) guarded by the existing `reservations_no_overlap` GiST exclusion constraint.
+- In `academic_demo=true`, SQLAlchemy `before_flush` hook `protect_assignments` blocks generic CRUD/config mutations against `academic_rail_v1` jobs, completed simulated dispatches, or records guarded by an `ACTIVE` academic reservation (`409 Conflict`). All R5 routes serialize mutations via `pg_try_advisory_xact_lock(741932805)` and `FOR UPDATE` row locks.
+

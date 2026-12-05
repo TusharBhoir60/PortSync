@@ -15,9 +15,14 @@ export function checkSchedulingEligibility(
   return apiRequest('/operations/scheduling/eligibility', { ...options, method: 'POST', body: payload })
 }
 
-export function requestOptimizationProposal(
+export async function requestOptimizationProposal(
   payload: OptimizationRequest,
   options: Pick<ApiRequestOptions, 'signal'> = {},
 ): Promise<OptimizationApiResponse> {
-  return apiRequest('/operations/scheduling/optimization', { ...options, method: 'POST', body: payload })
+  let approvalToken: string | null = null
+  const proposal = await apiRequest<OptimizationApiResponse>('/operations/scheduling/optimization', {
+    ...options, method: 'POST', body: payload,
+    onResponseHeaders: headers => { approvalToken = headers.get('X-Academic-Proposal') },
+  })
+  return approvalToken ? { ...proposal, approvalToken } : proposal
 }

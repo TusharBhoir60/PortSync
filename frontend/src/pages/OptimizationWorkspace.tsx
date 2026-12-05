@@ -1,3 +1,4 @@
+import { academicExecution, ApproveProposal } from '../components/AcademicExecution'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { ApiError, getValidationIssues } from '../api/client'
 import { checkSchedulingEligibility, requestOptimizationProposal } from '../api/services/optimization'
@@ -278,6 +279,7 @@ export function OptimizationWorkspace() {
       </Section>}
 
       {result && <ProposalResult result={result} />}
+      {academicExecution && result?.approvalToken && <ApproveProposal key={result.approvalToken} token={result.approvalToken} />}
       {eligibility && eligibleIds.size === 0 && <p role="status" className="rounded border border-port-border bg-port-secondary p-4 text-sm">No selected jobs are eligible according to the backend preview. No proposal has been requested.</p>}
     </main>
   )

@@ -28,6 +28,10 @@ Container yard changes are saved through the container API, which updates the sl
 
 See the [role and API matrix and academic walkthrough](../development/operational-management.md).
 
+## R5 academic execution guards
+
+In the isolated academic demo environment (`academic_demo=true`), generic record mutations cannot modify jobs linked to an `academic_rail_v1` plan, completed simulated dispatches, or containers, resources, visits, capabilities, duration profiles, resource capabilities, availability windows, or job requirements protected by an `ACTIVE` academic reservation (`409 Conflict`). In the UI, `PLANNED` and `ACTIVE` academic jobs suppress generic edit, readiness, and cancellation controls in favor of the simulation controls; simulated `RAIL` handoff (`CUSTOMS_DISPATCH`) releases any occupied yard slot in the same transaction and transitions the container to `DISPATCHED`. See [academic rail staging and handoff](academic-execution.md).
+
 ## Example lifecycle
 
 Container `CNT-9012`: registered (waiting) → job planned on B3 and C3 → job active → set down → dispatched to Rail Bay 2.
