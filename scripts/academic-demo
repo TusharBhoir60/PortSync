@@ -27,6 +27,8 @@ PY
         ;;
     up) compose up --build --wait ;;
     accounts) compose exec -T backend python -m app.academic_demo accounts < .env.academic ;;
+    fixture) compose exec -T backend python -m app.academic_fixture ;;
+    refresh-expired) compose exec -T backend python -m app.academic_fixture --refresh-expired ;;
     ps|stop|down) compose "$1" ;;
-    *) echo 'Usage: scripts/academic-demo {secrets|up|accounts|ps|stop|down}' >&2; exit 2 ;;
+    *) echo 'Usage: scripts/academic-demo {secrets|up|accounts|fixture|refresh-expired|ps|stop|down}' >&2; exit 2 ;;
 esac
