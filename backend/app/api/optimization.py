@@ -2,7 +2,7 @@ import logging
 import time
 from threading import Lock
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Response
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.api.dependencies import require_roles
@@ -26,6 +26,7 @@ _optimization_admission_lock = Lock()
 @router.post("/optimization", response_model=OptimizationApiResponse)
 def request_optimization_proposal(
     payload: OptimizationApiRequest,
+    http_response: Response,
     _actor: User = Depends(require_roles("PORT_OPERATOR")),
 ) -> OptimizationApiResponse:
     """Return a validated, non-persistent CP-SAT proposal."""
@@ -47,6 +48,8 @@ def request_optimization_proposal(
     try:
         try:
             response = create_optimization_response(payload)
+            if response._approval:
+                http_response.headers["X-Academic-Proposal"] = response._approval
             request_elapsed_ms = (time.perf_counter() - handler_started) * 1000
             metadata = response.solver_metadata.model_copy(
                 update={"request_elapsed_ms": request_elapsed_ms}

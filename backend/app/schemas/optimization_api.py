@@ -1,7 +1,7 @@
 from datetime import timedelta
 from typing import Literal
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StrictInt, field_validator, model_validator
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, PrivateAttr, StrictInt, field_validator, model_validator
 
 API_SCHEMA_VERSION = "1.0"
 MAX_OPTIMIZATION_JOB_IDS = 32
@@ -181,6 +181,7 @@ class OptimizationValidationResult(BaseModel):
 
 
 class OptimizationApiResponse(BaseModel):
+    _approval: str | None = PrivateAttr(default=None)
     model_config = ConfigDict(extra="forbid")
 
     schema_version: Literal["1.0", "1.1"] = API_SCHEMA_VERSION

@@ -7,6 +7,8 @@ import time
 
 import ortools
 
+from app.academic_execution import check_identity, seal, snapshot
+from app.core.config import get_settings
 from app.api.dependencies import read_only_repeatable_read_session
 from app.scheduling.cp_sat import (
     MAX_ACTIVE_RESERVATIONS,
@@ -270,6 +272,10 @@ def create_optimization_response(request: OptimizationApiRequest) -> Optimizatio
     with read_only_repeatable_read_session() as db:
         problem = build_validated_optimization_problem(db, eligibility_request)
         _validate_snapshot_size(problem, config)
+        state = None
+        if get_settings().academic_demo and len(request.job_ids) == 1 and request.schema_version == "1.1":
+            check_identity(db)
+            state = snapshot(db, problem)
 
     if not problem.jobs:
         return _no_eligible_response(
@@ -277,4 +283,9 @@ def create_optimization_response(request: OptimizationApiRequest) -> Optimizatio
         )
 
     result = solve_cp_sat(problem, config)
-    return _solver_response(request, config, result, problem)
+    response = _solver_response(request, config, result, problem)
+    if state and response.assignments and response.validation.status == "VALID":
+        response._approval = seal(dict(request=request.model_dump(mode="json"), state=state,
+            assignment=response.assignments[0].model_dump(mode="json"),
+            snapshot_at=response.data_snapshot_at.isoformat(), solver_status=response.solver_status))
+    return response
