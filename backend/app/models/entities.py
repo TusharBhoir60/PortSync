@@ -374,6 +374,8 @@ class Plan(Base):
     __table_args__ = (
         CheckConstraint("method IN ('EDF','CP_SAT')", name="ck_plans_method"),
         CheckConstraint("status IN ('PROPOSED','APPROVED','REJECTED','STALE')", name="ck_plans_status"),
+        Index("uq_academic_proposal", text("(details->>'proposal_id')"), unique=True,
+              postgresql_where=text("details->>'kind' = 'academic_rail_v1'")),
         Index("ix_plans_status_created_at", "status", "created_at"),
     )
 
