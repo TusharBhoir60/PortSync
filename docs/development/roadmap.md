@@ -1,6 +1,6 @@
 # Development roadmap
 
-**Academic recovery status.** R1 delivered the isolated local environment and role accounts. R2 delivered the guarded rail staging dataset, explicit window renewal and browser verification of a persisted CP-SAT proposal. R3 verified the operator workflow and authorization, exposed validation status, and cleared stale results on eligibility rechecks. See the [demo runbook](academic-demo.md).
+**Academic recovery status.** R1 delivered the isolated local environment and role accounts. R2 delivered the guarded rail staging dataset, explicit window renewal and browser verification of a persisted CP-SAT proposal. R3 verified the operator workflow and authorization, exposed validation status, and cleared stale results on eligibility rechecks. R4 added role-specific record management and verified a proposal for a job created through the interface. See the [demo runbook](academic-demo.md).
 
 
 Dates, owners, budget and team assignments are not set in the source material. Phase order follows the supplied roadmap; MVP ends at Phase 4.

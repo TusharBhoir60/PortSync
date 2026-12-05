@@ -68,6 +68,8 @@ If the demo is new, run `scripts/academic-demo accounts` after startup and befor
 
 A failed eligibility recheck keeps the job selection and clears the previous eligibility and proposal. Use **Retry eligibility check** before selecting jobs for another proposal. A page reload keeps the signed-in session and reloads the job list with an empty planning form.
 
+To create a new academic staging job or manage records by role, see the [R4 operational workflow and API matrix](operational-management.md).
+
 ## Academic duration policy
 
 The fixture uses a 180-second illustrative rail staging interval. Its `DRAFT` profile has provenance `SYNTHETIC`, source `SYNTHETIC:academic-rail-staging-v1`, operation and capability `ACADEMIC_RAIL_STAGE`, and role `RAIL_BAY`. Eligibility requires the matching profile to cover the full requested horizon. The bay capability grants and availability windows must also cover each assignment. The solver is limited to proposals for this single resource role. The interval provides no measured duration or execution feasibility evidence.
