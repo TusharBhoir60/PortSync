@@ -45,6 +45,7 @@ class User(Base):
             name="ck_active_users_have_role",
         ),
         Index("ix_users_account_status_id", "account_status", "id"),
+        Index("uq_users_normalized_email", text("lower(btrim(email))"), unique=True),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
