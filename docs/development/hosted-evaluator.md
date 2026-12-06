@@ -4,39 +4,43 @@ The submitted entry point is `https://port-sync-three.vercel.app/login`. Regular
 
 ## Hosting and cost decision
 
-Use a new Render web service, Postgres **instance** and Key Value **instance** in the same region. Use separate application and broker credentials. Render assigns private hostnames to its stores. The evaluator accepts only the two configured internal hosts and still checks the PostgreSQL database name, actual login and owner-set instance UUID. The standard service retains its existing configuration.
+Use the existing Vercel project and a separate **Render Free** evaluator API with **Neon Free**, **Upstash Free** and **EMQX Serverless** at a spend limit of zero. Check each account's free plan before provisioning. Keep payment methods, automatic upgrades and paid overages off. The existing Render account API continues to use its own credentials and data.
 
-Check **Render Dashboard → Billing** and each instance's plan before creating anything. Each workspace can have one active free PostgreSQL and one active free Key Value. A free database expires after 30 days. Free web services sleep after 15 minutes idle and can take about one minute to wake. For immediate committee access, budget an always-on web instance. Published entry prices are $7/month for web, $6/month for Postgres plus $0.30/GB storage, and $10/month for paid Key Value. With 1 GB storage and all three paid, the estimate is **$23.30/month** before any additional usage or taxes. A free eligible store lowers this amount. An existing always-on VM can avoid incremental compute charges if it has capacity and authenticated TLS infrastructure. Review the displayed estimate and obtain approval before selecting paid resources. [Render free limits](https://render.com/docs/free) · [Render pricing](https://render.com/pricing) · [Private networking](https://render.com/docs/private-network)
+Render counts both free web services against the workspace's shared **750 hours/month**. After 15 minutes without inbound traffic a free service sleeps, and the next request can take about one minute. Render can suspend services on exhausted bandwidth or compute and restrict heavy outbound traffic. Neon Free includes **100 CU-hours, 1 GB storage and 5 GB public transfer per project**, and suspends idle compute after five minutes. Upstash Free includes **one database, 500,000 commands and 10 GB bandwidth per month**. Verify Vercel usage and Hobby eligibility in the existing project's dashboard. Exhausted quotas can interrupt access. [Render free limits](https://render.com/docs/free) · [Neon plans](https://neon.com/docs/introduction/plans) · [Upstash Free](https://upstash.com/pricing/redis) · [Vercel Hobby](https://vercel.com/docs/plans/hobby)
 
-## Prepare the isolated Render backend
+## Create Neon and Upstash
 
-1. In a separate Render project or environment, choose **New → Postgres**. Use service name `portsync-evaluation-db`, Database `portsync_academic` and initial User `evaluator_owner`. Use a new instance and a fresh UUID from `python3 -c 'import uuid; print(uuid.uuid4())'`. Keep that UUID with the evaluator configuration. Confirm the new instance ID, owner and database in **Info**. Keep external access restricted to the operator's IP during bootstrap and remove that allowance afterwards. [Render Postgres setup](https://render.com/docs/postgresql-creating-connecting)
-2. Connect **only to the new database** with `psql`. Use the new external hostname from **Connect**, TLS, a password prompt and a trusted CA bundle. For example, from the repository root:
+1. In the Neon Console, confirm the organization is on **Free**, then select **New Project** and name it `portsync-evaluation`. Choose a nearby region. Under **Roles**, create `evaluator_owner` and store its generated password. Under **Databases → New database**, create `portsync_academic` owned by `evaluator_owner`. This project is exclusively for the synthetic fixture. [Neon roles](https://neon.com/docs/manage/roles) · [Neon databases](https://neon.com/docs/manage/databases)
+2. Under **Connect**, select `evaluator_owner` and `portsync_academic` and turn **Connection pooling** off. Copy the exact direct endpoint hostname. From the repository root, with a current PostgreSQL client and the system CA bundle, run the guarded initializer. Use a fresh UUID from `python3 -c 'import uuid; print(uuid.uuid4())'`. Enter it at the prompt, then set a new high-entropy `academic_app` password using the password prompts.
 
    ```sh
    PGSSLMODE=verify-full PGSSLROOTCERT=/etc/ssl/certs/ca-certificates.crt \
-     psql -X -W -h "$EVAL_DB_EXTERNAL_HOST" -U evaluator_owner -d portsync_academic \
+     psql -X -W -h "$EVAL_NEON_HOST" -U evaluator_owner -d portsync_academic \
      -f infra/academic/init-render.psql
    ```
 
-   The script checks the database name, initial user, existing marker, application role and public tables before it writes. Enter the instance UUID and a new `academic_app` password from your password manager at the prompts. In one transaction it installs `btree_gist`, creates the non-owner login, grants schema access and stamps the database. It refuses to restamp an existing instance. If the provider rejects role creation or the database comment, stop and inspect owner privileges on this new instance. Keep the owner credential out of the API service.
-3. Choose **New → Key Value**. Name it `portsync-evaluation-kv`, choose the same region and keep external access closed. On that **new** instance choose **Info → Connections → Enable Internal Authentication** and copy the authenticated internal URL. Verify both new store IDs differ from the account service's store IDs. [Render Key Value](https://render.com/docs/key-value)
-4. Configure the broker as described below. Choose **New → Web Service**, name it `portsync-evaluation-api`, choose **Docker**, the same region, root directory `backend`, Dockerfile `./Dockerfile`, one instance and **Auto-Deploy → Off**. Use a reviewed revision containing R5.2 or a reviewed private image of the backend. The baseline on main predates evaluator support. If using an image, the existing backend Dockerfile is the build source. [Render Docker configuration](https://render.com/docs/docker)
-5. Under the **new web service → Environment**, set the following. URL-encode database/Redis credentials when composing URLs. Use independent secrets from the password manager.
+   The shared initializer checks the database and actual owner and refuses to restamp an initialized database. It creates `academic_app` through SQL with basic privileges, installs `btree_gist`, and stores the UUID in an owner-controlled database comment. Keep the owner password out of the backend. Use the direct endpoint with `academic_app` for migrations and runtime. [Neon extensions](https://neon.com/docs/extensions/pg-extensions)
+3. In Upstash Console, choose **Redis → Create Database → Free**. Name it `portsync-evaluation`, choose a nearby primary region, and keep auto-upgrade off. From **Details → Connect**, record the native Redis TCP hostname and password for the `default` user. Use the `.upstash.io` hostname, port `6379`, and TLS. The application's Lua limiter uses the TCP endpoint. [Upstash TCP and command compatibility](https://upstash.com/docs/redis/overall/compatibility)
+
+## Create the Render Free evaluator backend
+
+1. Configure EMQX below. In Render select **New → Web Service**, choose the PortSync repository and `feat/hosted-evaluator-access`, and name the service `portsync-evaluation-api`. Select **Free**, **Docker**, a nearby region, root directory `backend`, Dockerfile `./Dockerfile`, and **Auto-Deploy → Off**. Use one process. Set **Settings → Health Checks → Health Check Path** to `/api/health/live`. Render's frequent platform probes should check process liveness. Verify dependencies separately with `/api/health/ready`. [Render Docker](https://render.com/docs/docker) · [Render health checks](https://render.com/docs/health-checks)
+2. Under the new service's **Environment** tab set these values. URL-encode the passwords and use a signing secret specific to the evaluator.
 
    | Variable | Evaluator value |
    | --- | --- |
    | `APP_ENV`, `ACADEMIC_DEMO`, `EVALUATOR_ACCESS` | `academic-demo`, `true`, `true` |
    | `DEMO_INSTANCE_ID`, `AUTH_SECRET` | The UUID used by the owner script and a new random signing secret of at least 32 characters |
-   | `EVALUATOR_RENDER_POSTGRES_HOST` | Exact private `dpg-…` hostname copied from the new Postgres instance |
-   | `DATABASE_URL` | `postgresql+psycopg://academic_app:<encoded-password>@<new-private-pg-host>:5432/portsync_academic?sslmode=require` |
-   | `EVALUATOR_RENDER_REDIS_HOST` | Exact private `red-…` hostname copied from the new Key Value instance |
-   | `REDIS_URL` | Authenticated internal `redis://default:<encoded-password>@<new-private-kv-host>:6379/0` |
+   | `EVALUATOR_NEON_POSTGRES_HOST` | Exact direct `ep-….<region>.aws.neon.tech` or Azure Neon hostname |
+   | `DATABASE_URL` | `postgresql+psycopg://academic_app:<encoded-password>@<neon-host>:5432/portsync_academic?sslmode=verify-full&sslrootcert=/etc/ssl/certs/ca-certificates.crt` |
+   | `EVALUATOR_UPSTASH_REDIS_HOST` | Exact `<endpoint>.upstash.io` hostname |
+   | `REDIS_URL` | `rediss://default:<encoded-password>@<upstash-host>:6379/0?ssl_cert_reqs=required&ssl_check_hostname=true` |
+   | `AUTH_RATE_LIMIT_REDIS_MAX_CONNECTIONS` | `8` |
    | `EVALUATOR_ALLOWED_ORIGINS` | Initially `[]`. Add the exact Vercel preview HTTPS origin after Vercel assigns it. Use a JSON array and omit trailing slashes. |
    | `MQTT_HOST`, `MQTT_PORT`, `MQTT_TLS`, `MQTT_USERNAME`, `MQTT_PASSWORD`, `MQTT_CA_FILE` | See broker configuration below. |
 
-   Render's private Postgres connection uses TLS with `sslmode=require`. The separate SQL identity check runs on each new academic connection. Internal Render Key Value uses authenticated Redis on the private network. Keep the existing account service in production mode with its own DB, Redis and signer. [Postgres connection modes](https://render.com/docs/postgresql-creating-connecting)
-6. For the first manual deployment of the **new evaluator service**, use this **Docker Command**. Set **Health Check Path** to `/api/health/ready`; all three dependencies must report healthy.
+   Both endpoints require certificate and hostname verification. Leave both `EVALUATOR_RENDER_*` variables unset in this mode. The private Render configuration and local Compose retain their own settings. The database guard checks the database name, login and UUID on each new connection.
+3. For the first manual deployment of the dedicated evaluator service, use this **Docker Command** to apply Alembic revisions `0001` through `0005` and initialize the synthetic fixture:
 
    ```sh
    sh -ec 'python -m app.academic_demo check && alembic upgrade head && python -m app.academic_fixture && exec uvicorn app.main:app --host 0.0.0.0 --port "$PORT"'
@@ -48,7 +52,9 @@ Check **Render Dashboard → Billing** and each instance's plan before creating 
    sh -ec 'python -m app.academic_demo check && exec uvicorn app.main:app --host 0.0.0.0 --port "$PORT"'
    ```
 
-7. Check `/api/health/ready` directly over HTTPS. Expect HTTP 200 with PostgreSQL, Redis and MQTT all `ok`. The fixture contains **27 resources, 3 vessels, 3 visits, 12 containers, 8 yard slots, 8 pending jobs and 3 pending dispatches**. One capability, two rail-bay links, eight job requirements, two availability windows and one draft `SYNTHETIC` profile support rail staging on RB1 and RB2 for 180 simulated seconds.
+4. Check `/api/health/ready` directly over HTTPS. Expect HTTP 200 with PostgreSQL, Redis and MQTT all `ok`. Confirm the fixture contains **27 resources, 3 vessels, 3 visits, 12 containers, 8 yard slots, 8 pending jobs and 3 pending dispatches**. One capability, two rail-bay links, eight job requirements, two availability windows and one draft `SYNTHETIC` profile support 180 simulated seconds on RB1 and RB2.
+
+   The API reuses PostgreSQL and Redis connections. The evaluator UI checks readiness once per shell load without periodic polling. Leave uptime pingers off so Render and Neon can sleep. The login page allows 90 seconds for the initial demo request and explains the wake-up delay. Use the Render **Metrics** tab to check memory after solving all eight jobs on the deployed Free instance.
 
 ## Broker configuration
 
@@ -79,3 +85,23 @@ An authenticated MQTT **CONNECT** is sufficient for the current readiness probe.
 6. **Owner release after preview acceptance.** Record the previous healthy Vercel production deployment for rollback. Add `https://port-sync-three.vercel.app` to the academic allowlist and apply the same four verified frontend values to the Vercel **Production** environment. Manually promote the reviewed deployment in the **same project**, then repeat the walkthrough in a fresh independent browser at the submitted URL. Promotion rebuilds with production-scoped variables. If either account login or evaluator access regresses, use **Deployments → previous production deployment → Instant Rollback**. Remove the temporary preview origin after acceptance. [Preview promotion](https://vercel.com/docs/deployments/promote-preview-to-production) · [Vercel rollback](https://vercel.com/docs/instant-rollback)
 
 For a local rehearsal, use a fresh academic Compose project with its own secrets and volumes. Set `DEMO_EVALUATOR_ACCESS=true`, `DEMO_FRONTEND_EVALUATOR_API_BASE_URL=/api`, and `DEMO_FRONTEND_EXECUTION=false` before starting it, then run the academic fixture command. The evaluator creates its own disabled author on the empty database. The ordinary local academic simulation retains the existing account bootstrap and execution workflow. [Academic Compose runbook](academic-demo.md)
+
+## Move the account database before Render Free expires
+
+Render Free PostgreSQL expires after 30 days and has no managed backups. Record the expiry from the **existing database → Info** and allow time to rehearse the restore. Create a second Neon Free project, `portsync-accounts`, with enough storage and the same or a newer PostgreSQL major version. Under **Roles** create a dedicated account backend role, then under **Databases** create the empty target database owned by that role. Use both providers' direct endpoints and the database name, owner and hostname shown in their dashboards. Keep the account project separate from the evaluator project. [Render Free databases](https://render.com/docs/free) · [Neon import guide](https://neon.com/docs/import/migrate-from-postgres)
+
+1. Export and rehearse before scheduling the switch. Use `pg_dump` at least as recent as the source server and put the archive in a private directory. Supply endpoint names and logins in the environment. Enter passwords at the client prompts or use a private PostgreSQL password file.
+
+   ```sh
+   umask 077
+   export PGSSLMODE=verify-full PGSSLROOTCERT=/etc/ssl/certs/ca-certificates.crt
+   pg_dump -W -h "$ACCOUNT_RENDER_HOST" -U "$ACCOUNT_RENDER_ROLE" -d "$ACCOUNT_RENDER_DB" \
+     --format=custom --no-owner --no-acl --file "$PRIVATE_BACKUP/account-rehearsal.dump"
+   pg_restore --list "$PRIVATE_BACKUP/account-rehearsal.dump"
+   pg_restore -W -h "$ACCOUNT_NEON_HOST" -U "$ACCOUNT_NEON_ROLE" -d "$ACCOUNT_NEON_DB" \
+     --no-owner --no-acl --single-transaction --exit-on-error "$PRIVATE_BACKUP/account-rehearsal.dump"
+   ```
+
+2. Confirm the restored Alembic revision matches the source, check `btree_gist`, compare account status and role counts, and check operational row counts. Check authentication against the rehearsal target using an isolated instance. Review any source grants that need recreation because the dump omits provider ACLs. Keep the existing migration workflow pointed at its original database during the rehearsal.
+3. For the final switch, pause API and worker writes, take a fresh export and restore it to a **fresh empty** database in the accounts project. Repeat the checks. In the existing account Render service and any account worker, change `DATABASE_URL` to the new direct Neon target with `sslmode=verify-full` and the CA bundle. Keep `APP_ENV=production`, its independent signing secret and its existing Redis. Update the target variables and verify TLS policy in any separate production migration workflow before running it against Neon.
+4. Resume the account service and verify login, registration, account approval and the existing Vercel proxy. Keep the original Render database and final dump available for rollback until acceptance. Before reopening writes, rollback is a connection switch. After new writes, reconcile them before any switch back. Check the account project's Neon usage separately from the evaluator's.
