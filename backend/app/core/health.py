@@ -1,4 +1,5 @@
 from threading import Event
+from uuid import uuid4
 
 import paho.mqtt.client as mqtt
 import redis
@@ -43,7 +44,7 @@ def check_mqtt() -> None:
 
     client = mqtt.Client(
         callback_api_version=mqtt.CallbackAPIVersion.VERSION2,
-        client_id="portsync-health-check",
+        client_id=f"ps-health-{uuid4().hex[:12]}",
         protocol=mqtt.MQTTv311,
     )
     client.on_connect = on_connect
@@ -51,7 +52,7 @@ def check_mqtt() -> None:
         password = settings.mqtt_password.get_secret_value() if settings.mqtt_password else None
         client.username_pw_set(settings.mqtt_username, password)
     if settings.mqtt_tls:
-        client.tls_set()
+        client.tls_set(ca_certs=settings.mqtt_ca_file)
 
     try:
         client.connect(settings.mqtt_host, settings.mqtt_port, keepalive=5)

@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { API_BASE_URL, UNAUTHORIZED_EVENT } from '../api/client'
-import { clearAccessToken, getAccessToken } from '../api/tokenStore'
+import { clearAccessToken, getAccessToken, hasEvaluatorSession } from '../api/tokenStore'
 import { applyResourceStateEvent, parseResourceStateEvent, type LastResourceEvent, type ResourceStateEvent } from '../components/terminal/resourceStateEvents'
 import type { ResourceSnapshot } from '../components/terminal/resourceMapping'
 import type { PortResource } from '../types/api'
 
-export type ResourceStreamStatus = 'connecting' | 'live' | 'reconnecting' | 'disconnected'
+export type ResourceStreamStatus = 'connecting' | 'live' | 'reconnecting' | 'disconnected' | 'snapshot'
 
 interface Overlay {
   resource: PortResource
@@ -26,6 +26,14 @@ export function buildResourceStateWebSocketUrl(
   apiBase = API_BASE_URL,
   currentHref = typeof window === 'undefined' ? 'http://localhost/' : window.location.href,
 ): string {
+  if (import.meta.env.VITE_RESOURCE_WS_URL) {
+    const direct = new URL(import.meta.env.VITE_RESOURCE_WS_URL)
+    if (direct.protocol !== 'wss:' || direct.pathname !== '/api/ws/resource-state'
+      || direct.username || direct.password || direct.search || direct.hash) {
+      throw new Error('Configure a secure PortSync resource WebSocket URL.')
+    }
+    return direct.href
+  }
   const base = new URL(apiBase.endsWith('/') ? apiBase : `${apiBase}/`, currentHref)
   const endpoint = new URL('ws/resource-state', base)
   endpoint.protocol = endpoint.protocol === 'https:' ? 'wss:' : 'ws:'
@@ -177,7 +185,7 @@ export function useResourceStateStream(snapshot: ResourceSnapshot): {
     const connect = () => {
       if (!mountedRef.current || stoppedRef.current) return
       const token = getAccessToken()
-      if (!token || typeof WebSocket === 'undefined') {
+      if (!token || hasEvaluatorSession() || typeof WebSocket === 'undefined') {
         setStatus('disconnected')
         return
       }
@@ -197,7 +205,7 @@ export function useResourceStateStream(snapshot: ResourceSnapshot): {
       socket.onopen = () => {
         if (generation !== socketGeneration || stoppedRef.current) return
         const currentToken = getAccessToken()
-        if (!currentToken) {
+        if (currentToken !== token || hasEvaluatorSession()) {
           stoppedRef.current = true
           setStatus('disconnected')
           socket.close(1000, 'No active session')
@@ -272,8 +280,10 @@ export function useResourceStateStream(snapshot: ResourceSnapshot): {
         if (!mountedRef.current || stoppedRef.current) return
         if (event.code === 4401) {
           stoppedRef.current = true
-          clearAccessToken()
-          window.dispatchEvent(new window.Event(UNAUTHORIZED_EVENT))
+          if (token === getAccessToken() && !hasEvaluatorSession()) {
+            clearAccessToken()
+            window.dispatchEvent(new window.Event(UNAUTHORIZED_EVENT))
+          }
           setStatus('disconnected')
           return
         }
@@ -308,7 +318,8 @@ export function useResourceStateStream(snapshot: ResourceSnapshot): {
   }, [beginResync, flushBufferedEvents])
 
   const refetch = useCallback(() => {
-    beginResync(true)
+    if (hasEvaluatorSession()) snapshotRef.current.refetch()
+    else beginResync(true)
   }, [beginResync])
 
   const streamedSnapshot = useMemo<ResourceSnapshot>(() => {
@@ -327,5 +338,5 @@ export function useResourceStateStream(snapshot: ResourceSnapshot): {
     }
   }, [snapshot, overlays, refetch])
 
-  return { snapshot: streamedSnapshot, status }
+  return { snapshot: streamedSnapshot, status: hasEvaluatorSession() ? 'snapshot' : status }
 }
