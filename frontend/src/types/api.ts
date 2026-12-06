@@ -45,7 +45,7 @@ export interface RegistrationPendingResponse {
 export interface CurrentUser {
   id: number
   name: string
-  role: UserRole
+  role: UserRole | 'DEMO_VIEWER'
 }
 
 export interface LoginRequest {

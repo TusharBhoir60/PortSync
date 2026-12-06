@@ -198,7 +198,7 @@ export function AppLayout() {
         <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-3 py-5">
           <p className={`mb-2 px-3 text-[10px] font-semibold uppercase tracking-[0.17em] text-port-muted ${collapsed ? 'lg:sr-only' : ''}`}>Operations</p>
           <nav aria-label="Primary navigation" className="space-y-1">
-            {navigation.filter(({ to }) => (to !== '/optimization' || hasRole('PORT_OPERATOR')) && (!['/accounts', '/resources'].includes(to) || hasRole('ADMIN'))).map(({ to, label, icon, end }) => (
+            {navigation.filter(({ to }) => (to !== '/optimization' || hasRole('PORT_OPERATOR') || hasRole('DEMO_VIEWER')) && (!['/accounts', '/resources'].includes(to) || hasRole('ADMIN'))).map(({ to, label, icon, end }) => (
               <NavLink
                 key={to}
                 to={to}
@@ -281,6 +281,9 @@ export function AppLayout() {
         </header>
         <main className="mx-auto min-h-[60vh] w-full max-w-[1500px] min-w-0 flex-1 px-4 py-5 sm:px-6 sm:py-6 lg:px-8 lg:py-8">
           <div className="min-w-0 rounded-lg border border-port-border bg-port-panel p-4 sm:p-6 lg:p-8">
+            {hasRole('DEMO_VIEWER') && <p className="mb-4 rounded-md border border-port-border px-3 py-2 text-sm text-port-text-secondary">
+              Academic demo · Synthetic data · Read-only
+            </p>}
             <Outlet context={backendReadiness} />
           </div>
           <footer className="py-4 text-center text-xs text-port-muted">

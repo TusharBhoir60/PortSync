@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { ApiError, apiRequest } from '../api/client'
+import { hasEvaluatorSession } from '../api/tokenStore'
 import type { BackendReadinessState, ReadinessResponse } from '../types/system'
 
 const initialState: BackendReadinessState = { connection: 'checking', readiness: null }
@@ -25,6 +26,7 @@ export function useBackendReadiness(): BackendReadinessState {
   const [state, setState] = useState<BackendReadinessState>(initialState)
 
   useEffect(() => {
+    const evaluator = hasEvaluatorSession()
     let stopped = false
     let timer: ReturnType<typeof setTimeout> | undefined
     let controller: AbortController | undefined
@@ -54,7 +56,7 @@ export function useBackendReadiness(): BackendReadinessState {
           setState({ connection: 'unknown', readiness: null })
         }
       } finally {
-        if (!stopped) {
+        if (!stopped && !evaluator) {
           timer = window.setTimeout(() => void checkReadiness(), READINESS_POLL_INTERVAL_MS)
         }
       }

@@ -1,7 +1,9 @@
 import type { ApiErrorDetails, ApiErrorEnvelope } from '../types/api'
-import { clearAccessToken, getAccessToken } from './tokenStore'
+import { clearAccessToken, getAccessToken, hasEvaluatorSession } from './tokenStore'
 
 export const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/+$/, '')
+const evaluatorBase = () => import.meta.env.VITE_EVALUATOR_API_BASE_URL?.replace(/\/+$/, '')
+export const evaluatorAvailable = () => Boolean(evaluatorBase())
 export const UNAUTHORIZED_EVENT = 'portsync:unauthorized'
 
 export type HttpMethod = 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE'
@@ -17,6 +19,7 @@ export interface ApiRequestOptions {
   timeoutMs?: number
   /** Defaults to true. Set false only for backend routes that are public. */
   auth?: boolean
+  audience?: 'account' | 'evaluator'
   query?: ApiQuery
 }
 
@@ -90,9 +93,9 @@ function errorFromResponse(payload: unknown, response: Response): ApiError {
   }, response.status)
 }
 
-function buildUrl(path: string, query?: ApiQuery): string {
+function buildUrl(base: string, path: string, query?: ApiQuery): string {
   const normalizedPath = path.startsWith('/') ? path : `/${path}`
-  const url = `${API_BASE_URL}${normalizedPath}`
+  const url = `${base}${normalizedPath}`
   if (!query) return url
   const params = new URLSearchParams()
   for (const [key, value] of Object.entries(query)) {
@@ -136,8 +139,13 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
     headers.set('Content-Type', 'application/json')
   }
 
+  const evaluator = (options.audience ?? (hasEvaluatorSession() ? 'evaluator' : 'account')) === 'evaluator'
+  const base = evaluator ? evaluatorBase() : API_BASE_URL
+  const token = auth ? getAccessToken() : null
+  if (!base || (auth && evaluator !== hasEvaluatorSession())) {
+    throw new ApiError({ code: 'API_UNAVAILABLE', message: 'The requested PortSync environment is unavailable.', details: {} }, 503)
+  }
   if (auth) {
-    const token = getAccessToken()
     if (!token) {
       throw new ApiError({
         code: 'UNAUTHENTICATED',
@@ -169,7 +177,7 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
   }
 
   try {
-    const response = await fetch(buildUrl(path, query), {
+    const response = await fetch(buildUrl(base, path, query), {
       method,
       headers,
       body: body === undefined ? undefined : JSON.stringify(body),
@@ -178,7 +186,7 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
     const payload = await readResponse(response)
     if (!response.ok) {
       const error = errorFromResponse(payload, response)
-      if (response.status === 401) {
+      if (response.status === 401 && token && token === getAccessToken()) {
         clearAccessToken()
         emitUnauthorized()
       }

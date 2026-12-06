@@ -4,6 +4,7 @@ from sqlalchemy.exc import IntegrityError
 
 from app.api.dependencies import get_current_user, get_db
 from app.core.auth_rate_limit import enforce_auth_rate_limit
+from app.core.config import get_settings
 from app.core.events import record_event
 from app.core.security import create_access_token, hash_password, verify_password
 from app.models import User
@@ -31,6 +32,8 @@ def register(
     db: Session = Depends(get_db),
 ) -> RegistrationPendingResponse:
     """Create a pending account without issuing an operational session."""
+    if get_settings().evaluator_access:
+        raise HTTPException(404, "Account registration is unavailable on the evaluator service")
     enforce_auth_rate_limit(request, action="register", email=payload.email)
     try:
         user = User(
@@ -68,6 +71,8 @@ def register(
 
 @router.post("/login", response_model=TokenResponse)
 def login(payload: LoginRequest, request: Request, db: Session = Depends(get_db)) -> TokenResponse:
+    if get_settings().evaluator_access:
+        raise HTTPException(404, "Account sign-in is unavailable on the evaluator service")
     email = payload.email.strip().lower()
     enforce_auth_rate_limit(request, action="login", email=email if email else None)
     user = db.query(User).filter(User.email == email).one_or_none() if email else None

@@ -40,6 +40,9 @@ services:
     environment:
       APP_ENV: academic-demo
       ACADEMIC_DEMO: "true"
+      EVALUATOR_ACCESS: ${DEMO_EVALUATOR_ACCESS:-false}
+      EVALUATOR_ALLOWED_ORIGINS: ${DEMO_EVALUATOR_ALLOWED_ORIGINS:-[]}
+      FORWARDED_ALLOW_IPS: ${DEMO_FORWARDED_ALLOW_IPS:-127.0.0.1}
       DEMO_INSTANCE_ID: ${DEMO_INSTANCE_ID:?initialize demo secrets}
       AUTH_SECRET: ${DEMO_AUTH_SECRET:?initialize demo secrets}
       DATABASE_URL: postgresql+psycopg://academic_app:${DEMO_DB_PASSWORD:?initialize demo secrets}@postgres:5432/portsync_academic
@@ -60,7 +63,8 @@ services:
   frontend:
     build: ./frontend
     environment:
-      VITE_ACADEMIC_EXECUTION: "true"
+      VITE_ACADEMIC_EXECUTION: ${DEMO_FRONTEND_EXECUTION:-true}
+      VITE_EVALUATOR_API_BASE_URL: ${DEMO_FRONTEND_EVALUATOR_API_BASE_URL:-}
       VITE_API_BASE_URL: /api
       API_PROXY_TARGET: http://backend:8000
     networks: [default, web]

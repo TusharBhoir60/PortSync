@@ -6,7 +6,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.api.dependencies import get_current_user, get_db, get_repeatable_read_db, require_roles
+from app.api.dependencies import EVALUATOR_ROLE, get_current_user, get_db, get_repeatable_read_db, require_roles
 from app.api.operational_common import conflict, require_version
 from app.core.events import record_event
 from app.models import (
@@ -36,7 +36,7 @@ from app.schemas.scheduling_data import (
     ResourceCapabilityCreate,
     ResourceCapabilityRead,
 )
-from app.scheduling.eligibility import assess_scheduling_eligibility
+from app.scheduling.eligibility import assess_scheduling_eligibility, usable_duration_profile
 
 router = APIRouter(tags=["scheduling data"])
 
@@ -335,7 +335,9 @@ async def list_duration_profiles(
     if include_unapproved and actor.role != "ADMIN":
         raise HTTPException(status_code=403, detail="Only administrators may inspect unapproved duration profiles")
     query = db.query(DurationProfile)
-    if not include_unapproved:
+    if actor.role == EVALUATOR_ROLE:
+        query = query.filter(usable_duration_profile(), DurationProfile.provenance_type == "SYNTHETIC")
+    elif not include_unapproved:
         query = query.filter(DurationProfile.approval_status == "APPROVED")
     result = make_page(query.order_by(
         DurationProfile.operation_code, DurationProfile.role_code, DurationProfile.capability_id,

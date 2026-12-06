@@ -435,7 +435,9 @@ export function OperationsCenter() {
         <div>
           <p className="text-[0.68rem] font-semibold uppercase tracking-[0.2em] text-port-teal">Digital twin foundation</p>
           <h2 id="terminal-layout-heading" className="mt-1 text-lg font-semibold tracking-tight text-white">Terminal schematic</h2>
-          <p className="mt-2 text-sm leading-6 text-port-text-secondary">Equipment state starts from the Resource API and may receive persisted resource-state updates over the authenticated event stream. Reading provenance is not provided; raw telemetry is not displayed. Schematic layout positions remain fixed, not georeferenced or live.</p>
+          <p className="mt-2 text-sm leading-6 text-port-text-secondary">{resourceStream.status === 'snapshot'
+            ? 'Select a crane or truck to explore its synthetic academic record. Refresh the page to reload the stored fixture.'
+            : 'Equipment state starts from the Resource API and may receive persisted resource-state updates over the authenticated event stream. Reading provenance is not provided; raw telemetry is not displayed. Schematic layout positions remain fixed, not georeferenced or live.'}</p>
         </div>
         <TerminalMap resourceSnapshot={resourceStream.snapshot} resourceConnectionStatus={resourceStream.status} />
       </section>

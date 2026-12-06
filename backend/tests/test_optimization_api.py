@@ -10,6 +10,7 @@ import asyncio
 from dataclasses import replace
 from multiprocessing import get_context
 import httpx
+from fastapi import Response
 import pytest
 from psycopg.types.range import Range
 from sqlalchemy import create_engine, delete, func, select, text, update
@@ -513,7 +514,7 @@ def test_concurrent_admission_is_rejected_and_lock_releases_after_errors(monkeyp
 
     def first_request():
         try:
-            optimization_route.request_optimization_proposal(req, actor)
+            optimization_route.request_optimization_proposal(req, Response(), actor)
         except Exception as exc:
             outcome.append(exc)
 
@@ -521,7 +522,7 @@ def test_concurrent_admission_is_rejected_and_lock_releases_after_errors(monkeyp
     thread.start()
     assert entered.wait(timeout=2)
     with pytest.raises(Exception) as busy:
-        optimization_route.request_optimization_proposal(req, actor)
+        optimization_route.request_optimization_proposal(req, Response(), actor)
     assert getattr(busy.value, "status_code", None) == 429
     assert busy.value.headers["Retry-After"] == "1"
     release.set()
@@ -747,7 +748,7 @@ def test_admission_slot_releases_after_solver_exception_and_cancellation(
     request_model = OptimizationApiRequest.model_validate(payload([candidate["job_id"]]))
     with pytest.raises(asyncio.CancelledError):
         optimization_route.request_optimization_proposal(
-            request_model,
+            request_model, Response(),
             User(id=candidate["actor_id"], name="Operator", email="operator@example.test",
                  password_hash="unused", role="PORT_OPERATOR", active=True),
         )

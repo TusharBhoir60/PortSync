@@ -3,7 +3,7 @@ import type { ApiRequestOptions } from '../client'
 import type { Page, AccountStatus, RegistrationPendingResponse, RegistrationRequest, UserAccount, UserRole } from '../../types/api'
 
 export function registerAccount(payload: RegistrationRequest, options: Pick<ApiRequestOptions, 'signal'> = {}): Promise<RegistrationPendingResponse> {
-  return apiRequest('/auth/register', { ...options, method: 'POST', auth: false, body: payload })
+  return apiRequest('/auth/register', { ...options, method: 'POST', auth: false, audience: 'account', body: payload })
 }
 
 export function listAccounts(
