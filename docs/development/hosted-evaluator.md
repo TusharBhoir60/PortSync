@@ -11,28 +11,57 @@ Render counts both free web services against the workspace's shared **750 hours/
 ## Create Neon and Upstash
 
 1. In the Neon Console, confirm the organization is on **Free**, then select **New Project** and name it `portsync-evaluation`. Choose a nearby region. Under **Roles**, create `evaluator_owner` and store its generated password. Under **Databases → New database**, create `portsync_academic` owned by `evaluator_owner`. This project is exclusively for the synthetic fixture. [Neon roles](https://neon.com/docs/manage/roles) · [Neon databases](https://neon.com/docs/manage/databases)
-2. Under **Connect**, select `evaluator_owner` and `portsync_academic` and turn **Connection pooling** off. Copy the exact direct endpoint hostname. From the repository root, use Python 3.12 with the backend dependencies and the system CA bundle. Set `EVAL_NEON_HOST` to that hostname, then run:
+2. Under **Connect**, select `evaluator_owner` and `portsync_academic` and turn **Connection pooling** off. Follow the diagnostic and bootstrap steps below using that exact direct hostname.
+3. In Upstash Console, choose **Redis → Create Database → Free**. Name it `portsync-evaluation`, choose a nearby primary region, and keep auto-upgrade off. From **Details → Connect**, record the native Redis TCP hostname and password for the `default` user. Use the `.upstash.io` hostname, port `6379`, and TLS. The application's Lua limiter uses the TCP endpoint. [Upstash TCP and command compatibility](https://upstash.com/docs/redis/overall/compatibility)
+
+### Diagnose and initialize the evaluator database
+
+From the repository root, use Python 3.12 with the backend dependencies and a system CA bundle. Set `EVAL_NEON_HOST` to the direct hostname. Set `EVAL_INSTANCE_ID` to the UUID already chosen for this database. For a new database use `EVAL_INSTANCE_ID=$(python3 -c 'import uuid; print(uuid.uuid4())')` and save it for Render. Run:
 
    ```sh
-   EVAL_INSTANCE_ID=$(python3 -c 'import uuid; print(uuid.uuid4())')
    PYTHONPATH=backend backend/.venv/bin/python -m app.initialize_evaluator \
      --host "$EVAL_NEON_HOST" --instance-id "$EVAL_INSTANCE_ID" \
-     --ca-file /etc/ssl/certs/ca-certificates.crt
+     --ca-file /etc/ssl/certs/ca-certificates.crt --check-only
    ```
 
-   Save `EVAL_INSTANCE_ID` for the Render environment. Enter both passwords at the hidden prompts. Generate the new `academic_app` password in a password manager with at least 20 random characters. The initializer requires `sslmode=verify-full`. It binds the password to a temporary SQL function over TLS so Neon receives the plaintext format it requires. It checks for PostgreSQL logging settings that could record the value and reports failures by SQLSTATE. It creates a restricted role, installs `btree_gist`, grants schema access and stamps the UUID in one transaction. Keep the owner password out of the backend. The same command works for an isolated Render or standard PostgreSQL evaluator database by passing its direct TLS hostname and trusted CA bundle. [Neon roles](https://neon.com/docs/manage/roles) · [Neon extensions](https://neon.com/docs/extensions/pg-extensions)
+The read-only check prompts for the owner password and reports only booleans. If `marker_present=false`, `role_exists=false`, and `schema_empty=true`, repeat the command without `--check-only` once to obtain the operation and SQLSTATE. Enter the new `academic_app` password at the hidden prompts. Use at least 20 random characters from a password manager. The code requires verified TLS, sends the password as a bound value and checks PostgreSQL logging settings. The same SQL path works with a direct TLS endpoint and trusted CA for an isolated Render or standard PostgreSQL database. [Neon roles](https://neon.com/docs/manage/roles) · [Neon extensions](https://neon.com/docs/extensions/pg-extensions)
 
-   If the earlier `psql \password` attempt failed, first connect to the same dedicated database as its owner and run these read-only checks:
+- **Connection or ownership/state check.** Confirm the direct hostname, certificate trust, database name, authenticated login and owner in the evaluator project's dashboard.
+- **Credential logging check.** Review the database's logging settings. Use the scoped Neon CLI path below if the settings prevent supplying a credential safely.
+- **Application role creation or transaction commit.** Run `--check-only` again before retrying. Neon forwards role changes to its control plane during pre-commit, and an HTTP failure there can produce `XX000`. The code and SQLSTATE alone do not establish which provider validation failed. If the database is still empty and unmarked, follow the scoped CLI path. If the marker already matches and the role is restricted, verify an `academic_app` login before proceeding. Stop on a different marker or a partially initialized state and inspect the evaluator branch. [Neon pre-commit source](https://github.com/neondatabase/neon/blob/fa504217c61bbcaf5c512d75830564541f917f8f/pgxn/neon/neon_ddl_handler.c#L532-L538)
+- **Extension, grants or database comment.** Check the named operation and SQLSTATE with the evaluator database owner. Preserve the role restrictions and the owner-controlled marker. `--check-only` reports extension and marker state without echoing their contents.
+
+### Use a scoped Neon CLI role
+
+Use this alternative when Neon rejects the role step or its commit. It separates role and password provisioning from the initializer transaction. The current official CLI creates a scoped role as the database owner, replaces the temporary password through the Neon API, and enables login only after applying the generated password. It can still encounter provider SQL errors. The default CLI role access is administrative. [Neon CLI roles](https://neon.com/docs/cli/roles) · [Neon scoped role implementation](https://github.com/neondatabase/neon-pkgs/blob/f0b0e41e8728976b9f9d5e7e8f9779e6e067cf60/packages/sdk/src/neon/resources/roles.ts#L252-L363)
+
+1. Use the current `neon` CLI from Neon's installation guide. Confirm `neon roles create --help` lists `--access`, `--database` and `--schema`. Sign in with `neon login`. Set `EVAL_NEON_PROJECT` and `EVAL_NEON_BRANCH` from the dedicated evaluator project. Start only from an empty unmarked database without an existing `academic_app` role.
+2. Create the scoped role. Suppress CLI output because the command can print its generated credential. If it fails, run `--check-only` and inspect the evaluator branch in the Neon Console before retrying.
 
    ```sh
-   PGSSLMODE=verify-full PGSSLROOTCERT=/etc/ssl/certs/ca-certificates.crt \
-     psql -X -W -h "$EVAL_NEON_HOST" -U evaluator_owner -d portsync_academic \
-     -c "SELECT shobj_description(oid, 'pg_database') IS NULL AS unmarked FROM pg_database WHERE datname = current_database();" \
-     -c "SELECT EXISTS (SELECT FROM pg_roles WHERE rolname = 'academic_app') AS role_exists;"
+   neon roles create --project-id "$EVAL_NEON_PROJECT" --branch "$EVAL_NEON_BRANCH" \
+     --name academic_app --access read_write --database portsync_academic --schema public \
+     >/dev/null 2>&1
    ```
 
-   `unmarked = t` and `role_exists = f` confirm the previous attempt left neither the marker nor the application role. The guarded initializer can then check the empty database and retry. If either remains, inspect the branch before continuing. A connection loss during commit can leave the result unknown. The initializer refuses to reuse a pre-existing role or restamp the database.
-3. In Upstash Console, choose **Redis → Create Database → Free**. Name it `portsync-evaluation`, choose a nearby primary region, and keep auto-upgrade off. From **Details → Connect**, record the native Redis TCP hostname and password for the `default` user. Use the `.upstash.io` hostname, port `6379`, and TLS. The application's Lua limiter uses the TCP endpoint. [Upstash TCP and command compatibility](https://upstash.com/docs/redis/overall/compatibility)
+3. Retrieve the generated password through **Neon Console → Connect**, selecting the branch, database and `academic_app` with pooling off. Keep it in a password manager or enter it directly as a secret in Render. Use the initializer's read-only check again. Expect `role_exists=true`, `role_restricted=true`, `marker_present=false`, and `schema_empty=true`. Then run:
+
+   ```sh
+   PYTHONPATH=backend backend/.venv/bin/python -m app.initialize_evaluator \
+     --host "$EVAL_NEON_HOST" --instance-id "$EVAL_INSTANCE_ID" \
+     --ca-file /etc/ssl/certs/ca-certificates.crt --use-existing-role
+   ```
+
+   This mode prompts only for the owner password. It refuses roles with administrative attributes, role memberships, or database ownership. It grants the existing database and public schema permissions needed for migrations, installs `btree_gist`, and stamps the UUID atomically. The previously provisioned role remains if this transaction fails.
+4. Run `--check-only` once more. Expect `marker_matches=true`, `role_restricted=true`, and `extension_installed=true`. Verify an `academic_app` login at the direct endpoint with the generated password at the psql prompt:
+
+   ```sh
+   PGGSSENCMODE=disable PGSSLMODE=verify-full PGSSLROOTCERT=/etc/ssl/certs/ca-certificates.crt \
+     psql -X -W -h "$EVAL_NEON_HOST" -U academic_app -d portsync_academic \
+     -c "SELECT current_user = 'academic_app' AS application_login;"
+   ```
+
+   Then proceed to the Render configuration and the guarded migration and fixture command below. Keep the owner credential outside Render.
 
 ## Create the Render Free evaluator backend
 
