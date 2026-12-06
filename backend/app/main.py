@@ -1,4 +1,5 @@
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.auth import router as auth_router
 from app.api.containers import router as containers_router
@@ -39,6 +40,15 @@ app.include_router(dispatches_router, prefix="/api")
 app.include_router(events_router, prefix="/api")
 app.include_router(realtime_router, prefix="/api")
 
-if settings.academic_demo:
+if settings.evaluator_access:
+    from app.api.evaluator import router as evaluator_router
+
+    app.add_middleware(
+        CORSMiddleware, allow_origins=settings.evaluator_allowed_origins,
+        allow_methods=["GET", "POST"], allow_headers=["Authorization", "Content-Type"],
+    )
+    app.include_router(evaluator_router, prefix="/api")
+
+if settings.academic_demo and not settings.evaluator_access:
     from app.api.academic_execution import router as academic_execution_router
     app.include_router(academic_execution_router, prefix="/api")

@@ -131,6 +131,9 @@ def enforce_auth_rate_limit(request: Request, *, action: str, email: str | None 
         limits = [("ip", remote, settings.login_ip_limit)]
         if email:
             limits.append(("email", email, settings.login_email_limit))
+    elif action in ("evaluator_session", "evaluator_planning"):
+        window = 60
+        limits = [("ip", remote, 12)]
     else:
         raise ValueError("unsupported authentication rate-limit action")
 

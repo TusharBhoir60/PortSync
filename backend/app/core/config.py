@@ -1,3 +1,4 @@
+import re
 from functools import lru_cache
 from uuid import UUID
 
@@ -10,6 +11,11 @@ class Settings(BaseSettings):
     app_name: str = "PortSync API"
     app_env: str = "development"
     academic_demo: bool = False
+    evaluator_access: bool = False
+    evaluator_allowed_origins: list[str] = Field(default_factory=list)
+    evaluator_render_postgres_host: str | None = None
+    evaluator_render_redis_host: str | None = None
+    evaluator_session_ttl_seconds: int = Field(default=1800, ge=60, le=3600)
     academic_proposal_ttl_seconds: int = Field(default=600, ge=1, le=3600)
     demo_instance_id: UUID | None = None
     auth_secret: SecretStr = SecretStr("local-development-only")
@@ -20,6 +26,7 @@ class Settings(BaseSettings):
     mqtt_username: str | None = None
     mqtt_password: SecretStr | None = None
     mqtt_tls: bool = False
+    mqtt_ca_file: str | None = None
     mqtt_connect_timeout_seconds: float = 2.0
     access_token_ttl_seconds: int = 3600
     registration_ip_limit: int = Field(default=10, ge=1, le=1000)
@@ -34,14 +41,45 @@ class Settings(BaseSettings):
     def validate_environment(self) -> "Settings":
         if self.academic_demo != (self.app_env == "academic-demo"):
             raise ValueError("ACADEMIC_DEMO requires the dedicated academic-demo environment")
+        if self.evaluator_access and not self.academic_demo:
+            raise ValueError("Evaluator access requires the isolated academic environment")
+        if any(not re.fullmatch(r"https://[a-zA-Z0-9.-]+(?::[0-9]+)?", origin)
+               for origin in self.evaluator_allowed_origins):
+            raise ValueError("Evaluator origins must be exact HTTPS origins")
+        managed = self.evaluator_render_postgres_host is not None or self.evaluator_render_redis_host is not None
+        if managed and not self.evaluator_access:
+            raise ValueError("Managed academic services require read-only evaluator mode")
         if self.academic_demo:
             url = make_url(self.database_url)
-            target = (url.host, url.port, url.database, url.username)
             if (
                 self.demo_instance_id is None
                 or url.drivername != "postgresql+psycopg"
-                or target != ("postgres", 5432, "portsync_academic", "academic_app")
-                or url.query
+                or (url.database, url.username) != ("portsync_academic", "academic_app")
+            ):
+                raise ValueError("Invalid isolated academic database configuration")
+            if managed:
+                redis = make_url(self.redis_url)
+                if not (
+                    re.fullmatch(r"dpg-[a-z0-9]+(?:-[a-z0-9]+)*", self.evaluator_render_postgres_host or "")
+                    and url.host == self.evaluator_render_postgres_host and url.port in (None, 5432)
+                    and url.password and url.query == {"sslmode": "require"}
+                ):
+                    raise ValueError("Invalid managed evaluator PostgreSQL target")
+                if not (
+                    re.fullmatch(r"red-[a-z0-9]+(?:-[a-z0-9]+)*", self.evaluator_render_redis_host or "")
+                    and redis.host == self.evaluator_render_redis_host and redis.port == 6379
+                    and redis.drivername == "redis" and redis.username == "default" and redis.password
+                    and redis.database in (None, "", "0") and not redis.query
+                ):
+                    raise ValueError("Invalid managed evaluator Key Value target")
+                if not (
+                    re.fullmatch(r"(?:[a-zA-Z0-9-]+\.)+[a-zA-Z0-9-]+", self.mqtt_host)
+                    and self.mqtt_port == 8883 and self.mqtt_tls and self.mqtt_username
+                    and self.mqtt_password and self.mqtt_password.get_secret_value()
+                ):
+                    raise ValueError("Managed evaluator MQTT requires authenticated TLS")
+            elif (
+                (url.host, url.port) != ("postgres", 5432) or url.query
                 or self.redis_url != "redis://redis:6379/0"
                 or (self.mqtt_host, self.mqtt_port) != ("mosquitto", 1883)
             ):

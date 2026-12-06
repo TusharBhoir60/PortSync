@@ -122,7 +122,7 @@ describe('AcademicExecution components', () => {
 
     renderWithAuth(<AcademicPlans jobId={12} refresh={refresh} />, 'PORT_OPERATOR')
     expect(await screen.findByText(/Simulated execution only/i)).toBeInTheDocument()
-    expect(screen.getByText(/wall clock/i)).toBeInTheDocument()
+    expect(await screen.findByText(/wall clock/i)).toBeInTheDocument()
     expect(screen.getByText(/logical simulation clock/i)).toBeInTheDocument()
 
     // Before start boundary: step and cancel allowed; start and complete hidden

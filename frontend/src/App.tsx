@@ -46,7 +46,7 @@ function PortOperatorOptimizationRoute() {
   if (status !== 'authenticated') {
     return <p role="status" className="p-6 text-port-text-secondary">Verifying your PortSync role…</p>
   }
-  if (!hasRole('PORT_OPERATOR')) {
+  if (!hasRole('PORT_OPERATOR') && !hasRole('DEMO_VIEWER')) {
     return <section role="alert" aria-labelledby="optimization-access-title" className="m-6 rounded-lg border border-port-critical bg-port-panel p-5"><h2 id="optimization-access-title" className="text-xl font-semibold text-white">Access denied</h2><p className="mt-2 text-sm text-port-text-secondary">The optimization workspace is available only to users with the verified PORT_OPERATOR role.</p></section>
   }
   return <OptimizationWorkspace />

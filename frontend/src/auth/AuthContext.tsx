@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ApiError, UNAUTHORIZED_EVENT } from '../api/client'
-import { getCurrentUser, hasSession, login as loginRequest, logout as clearSession } from '../api/services/auth'
+import { getCurrentUser, hasSession, login as loginRequest, logout as clearSession, startDemo as startDemoRequest } from '../api/services/auth'
 import type { CurrentUser, LoginRequest, UserRole } from '../types/api'
 
 export type AuthStatus = 'checking' | 'authenticated' | 'unauthenticated' | 'unavailable'
@@ -9,8 +9,9 @@ interface AuthContextValue {
   status: AuthStatus
   user: CurrentUser | null
   error: string | null
-  hasRole: (role: UserRole) => boolean
+  hasRole: (role: UserRole | 'DEMO_VIEWER') => boolean
   login: (credentials: LoginRequest) => Promise<void>
+  startDemo: () => Promise<void>
   logout: () => void
   retrySessionCheck: () => Promise<void>
 }
@@ -108,7 +109,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [requestIdentity])
 
-  const login = useCallback(async (credentials: LoginRequest) => {
+  const startSession = useCallback(async (authenticate: () => Promise<unknown>) => {
     identityEpochRef.current += 1
     const requestEpoch = identityEpochRef.current
     identityRequestRef.current = null
@@ -116,7 +117,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setStatus('checking')
     setError(null)
     try {
-      await loginRequest(credentials)
+      await authenticate()
       const identity = await requestIdentity()
       if (identityEpochRef.current !== requestEpoch) return
       setUser(identity)
@@ -134,6 +135,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [requestIdentity])
 
+  const login = useCallback((credentials: LoginRequest) => startSession(() => loginRequest(credentials)), [startSession])
+  const startDemo = useCallback(() => startSession(startDemoRequest), [startSession])
+
   const logout = useCallback(() => {
     identityEpochRef.current += 1
     identityRequestRef.current = null
@@ -144,7 +148,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const hasRole = useCallback(
-    (role: UserRole) => status === 'authenticated' && user?.role === role,
+    (role: UserRole | 'DEMO_VIEWER') => status === 'authenticated' && user?.role === role,
     [status, user],
   )
 
@@ -154,9 +158,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     error,
     hasRole,
     login,
+    startDemo,
     logout,
     retrySessionCheck,
-  }), [status, user, error, hasRole, login, logout, retrySessionCheck])
+  }), [status, user, error, hasRole, login, startDemo, logout, retrySessionCheck])
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }

@@ -133,7 +133,7 @@ class CurrentUserRead(BaseModel):
 
     id: int
     name: str
-    role: UserRole
+    role: UserRole | Literal["DEMO_VIEWER"]
 
 
 class ResourceCreate(BaseModel):

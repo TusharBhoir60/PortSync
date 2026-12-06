@@ -189,3 +189,34 @@ describe('login and authentication state', () => {
     expect(screen.queryAllByRole('heading', { name: 'Sign in to PortSync' })).toHaveLength(0)
   })
 })
+
+it('keeps evaluator sessions on the separate origin across reload and sign out', async () => {
+  vi.stubEnv('VITE_EVALUATOR_API_BASE_URL', 'https://evaluation.example.test/api')
+  const intercepted = vi.fn((input: RequestInfo | URL) => {
+    const url = String(input)
+    if (url.endsWith('/auth/demo')) return Promise.resolve(response({ access_token: 'demo-token', expires_in: 1800 }))
+    if (url.endsWith('/auth/me')) return Promise.resolve(response({ id: -1, name: 'Academic evaluator', role: 'DEMO_VIEWER' }))
+    return Promise.resolve(protectedRouteResponse(input))
+  })
+  vi.stubGlobal('fetch', intercepted)
+  const user = userEvent.setup()
+  try {
+    const view = renderApp()
+    await user.click(screen.getByRole('button', { name: 'Explore Interactive Demo' }))
+    expect(await screen.findByText('Academic demo · Synthetic data · Read-only')).toBeInTheDocument()
+    view.unmount()
+    renderApp('/')
+    expect(await screen.findByText('Academic demo · Synthetic data · Read-only')).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Account management' })).not.toBeInTheDocument()
+    expect(intercepted.mock.calls.length).toBeGreaterThan(2)
+    expect(intercepted.mock.calls.every(([input]) => String(input).startsWith('https://evaluation.example.test/api/'))).toBe(true)
+    await user.click(screen.getByRole('button', { name: 'Sign out' }))
+    expect(await screen.findByRole('button', { name: 'Explore Interactive Demo' })).toBeInTheDocument()
+    expect(getAccessToken()).toBeNull()
+  } finally {
+    cleanup()
+    clearAccessToken()
+    vi.unstubAllGlobals()
+    vi.unstubAllEnvs()
+  }
+})
