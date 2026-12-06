@@ -11,15 +11,27 @@ Render counts both free web services against the workspace's shared **750 hours/
 ## Create Neon and Upstash
 
 1. In the Neon Console, confirm the organization is on **Free**, then select **New Project** and name it `portsync-evaluation`. Choose a nearby region. Under **Roles**, create `evaluator_owner` and store its generated password. Under **Databases → New database**, create `portsync_academic` owned by `evaluator_owner`. This project is exclusively for the synthetic fixture. [Neon roles](https://neon.com/docs/manage/roles) · [Neon databases](https://neon.com/docs/manage/databases)
-2. Under **Connect**, select `evaluator_owner` and `portsync_academic` and turn **Connection pooling** off. Copy the exact direct endpoint hostname. From the repository root, with a current PostgreSQL client and the system CA bundle, run the guarded initializer. Use a fresh UUID from `python3 -c 'import uuid; print(uuid.uuid4())'`. Enter it at the prompt, then set a new high-entropy `academic_app` password using the password prompts.
+2. Under **Connect**, select `evaluator_owner` and `portsync_academic` and turn **Connection pooling** off. Copy the exact direct endpoint hostname. From the repository root, use Python 3.12 with the backend dependencies and the system CA bundle. Set `EVAL_NEON_HOST` to that hostname, then run:
+
+   ```sh
+   EVAL_INSTANCE_ID=$(python3 -c 'import uuid; print(uuid.uuid4())')
+   PYTHONPATH=backend backend/.venv/bin/python -m app.initialize_evaluator \
+     --host "$EVAL_NEON_HOST" --instance-id "$EVAL_INSTANCE_ID" \
+     --ca-file /etc/ssl/certs/ca-certificates.crt
+   ```
+
+   Save `EVAL_INSTANCE_ID` for the Render environment. Enter both passwords at the hidden prompts. Generate the new `academic_app` password in a password manager with at least 20 random characters. The initializer requires `sslmode=verify-full`. It binds the password to a temporary SQL function over TLS so Neon receives the plaintext format it requires. It checks for PostgreSQL logging settings that could record the value and reports failures by SQLSTATE. It creates a restricted role, installs `btree_gist`, grants schema access and stamps the UUID in one transaction. Keep the owner password out of the backend. The same command works for an isolated Render or standard PostgreSQL evaluator database by passing its direct TLS hostname and trusted CA bundle. [Neon roles](https://neon.com/docs/manage/roles) · [Neon extensions](https://neon.com/docs/extensions/pg-extensions)
+
+   If the earlier `psql \password` attempt failed, first connect to the same dedicated database as its owner and run these read-only checks:
 
    ```sh
    PGSSLMODE=verify-full PGSSLROOTCERT=/etc/ssl/certs/ca-certificates.crt \
      psql -X -W -h "$EVAL_NEON_HOST" -U evaluator_owner -d portsync_academic \
-     -f infra/academic/init-render.psql
+     -c "SELECT shobj_description(oid, 'pg_database') IS NULL AS unmarked FROM pg_database WHERE datname = current_database();" \
+     -c "SELECT EXISTS (SELECT FROM pg_roles WHERE rolname = 'academic_app') AS role_exists;"
    ```
 
-   The shared initializer checks the database and actual owner and refuses to restamp an initialized database. It creates `academic_app` through SQL with basic privileges, installs `btree_gist`, and stores the UUID in an owner-controlled database comment. Keep the owner password out of the backend. Use the direct endpoint with `academic_app` for migrations and runtime. [Neon extensions](https://neon.com/docs/extensions/pg-extensions)
+   `unmarked = t` and `role_exists = f` confirm the previous attempt left neither the marker nor the application role. The guarded initializer can then check the empty database and retry. If either remains, inspect the branch before continuing. A connection loss during commit can leave the result unknown. The initializer refuses to reuse a pre-existing role or restamp the database.
 3. In Upstash Console, choose **Redis → Create Database → Free**. Name it `portsync-evaluation`, choose a nearby primary region, and keep auto-upgrade off. From **Details → Connect**, record the native Redis TCP hostname and password for the `default` user. Use the `.upstash.io` hostname, port `6379`, and TLS. The application's Lua limiter uses the TCP endpoint. [Upstash TCP and command compatibility](https://upstash.com/docs/redis/overall/compatibility)
 
 ## Create the Render Free evaluator backend
