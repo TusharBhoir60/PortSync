@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -62,6 +62,67 @@ describe('login and authentication state', () => {
       method: 'POST',
       body: JSON.stringify({ email: 'operator@example.test', password: 'correct horse battery staple' }),
     }))
+  })
+
+  it('keeps evaluation sessions on REST snapshots after login, navigation and session restoration', async () => {
+    const user = userEvent.setup()
+    const constructSocket = vi.fn()
+    vi.stubGlobal('WebSocket', class {
+      constructor(url: string) { constructSocket(url) }
+      close() {}
+    })
+    const identity = response({ id: 10, name: 'Test Operator', role: 'PORT_OPERATOR', evaluation_mvp: true })
+    const evaluationFetch = (input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.endsWith('/auth/login')) return Promise.resolve(response({ access_token: 'evaluation-test-token', token_type: 'bearer', expires_in: 3600 }))
+      if (url.endsWith('/auth/me')) return Promise.resolve(identity)
+      if (url.endsWith('/health/ready')) return Promise.resolve(response({
+        code: 'SERVICE_UNAVAILABLE',
+        details: { status: 'degraded', services: { postgresql: 'ok', redis: 'ok', mqtt: 'unavailable' } },
+      }, 503))
+      return Promise.resolve(protectedRouteResponse(input))
+    }
+    vi.mocked(fetch).mockImplementation(evaluationFetch)
+    const app = renderApp()
+
+    await user.type(screen.getByRole('textbox', { name: 'Email' }), 'operator@example.test')
+    await user.type(screen.getByLabelText('Password'), 'test-password')
+    await user.click(screen.getByRole('button', { name: 'Sign in' }))
+
+    expect(await screen.findByText(/Academic evaluation · Synthetic records/)).toBeInTheDocument()
+    expect(screen.getByText('Resource events: Snapshot only')).toBeInTheDocument()
+    expect(constructSocket).not.toHaveBeenCalled()
+
+    const resourceRequests = () => vi.mocked(fetch).mock.calls.filter(([input]) => String(input).startsWith('/api/resources?'))
+    const initialResourceRequests = resourceRequests().length
+    await user.click(await screen.findByRole('button', { name: 'Refresh map resource snapshot' }))
+    await waitFor(() => expect(resourceRequests()).toHaveLength(initialResourceRequests + 1))
+
+    await user.click(screen.getByRole('button', { name: 'Open navigation menu' }))
+    await user.click(screen.getByRole('link', { name: 'System' }))
+    const mqtt = await screen.findByText('mqtt')
+    expect(within(mqtt.closest('li')!).getByText('unavailable')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Open navigation menu' }))
+    await user.click(screen.getByRole('link', { name: 'Operations Center' }))
+    expect(await screen.findByText('Resource events: Snapshot only')).toBeInTheDocument()
+    expect(constructSocket).not.toHaveBeenCalled()
+
+    app.unmount()
+    vi.mocked(fetch).mockClear()
+    let resolveIdentity!: (result: Response) => void
+    vi.mocked(fetch).mockImplementation((input) => String(input).endsWith('/auth/me')
+      ? new Promise((resolve) => { resolveIdentity = resolve })
+      : evaluationFetch(input))
+    renderApp('/')
+    expect(screen.getByText('Checking your PortSync session…')).toBeInTheDocument()
+    const [identityUrl, identityOptions] = vi.mocked(fetch).mock.calls[0]
+    expect(identityUrl).toBe('/api/auth/me')
+    expect(new Headers(identityOptions?.headers).get('Authorization')).toBe('Bearer evaluation-test-token')
+    expect(constructSocket).not.toHaveBeenCalled()
+
+    await act(async () => { resolveIdentity(identity) })
+    expect(await screen.findByText('Resource events: Snapshot only')).toBeInTheDocument()
+    expect(constructSocket).not.toHaveBeenCalled()
   })
 
   it('shows an accessible credential error and does not keep a rejected token', async () => {

@@ -68,8 +68,8 @@ function event(overrides: Record<string, unknown> = {}) {
   }
 }
 
-function StreamHarness({ resourceSnapshot, showMap = false }: { resourceSnapshot: ResourceSnapshot; showMap?: boolean }) {
-  const stream = useResourceStateStream(resourceSnapshot)
+function StreamHarness({ resourceSnapshot, showMap = false, enabled = true }: { resourceSnapshot: ResourceSnapshot; showMap?: boolean; enabled?: boolean }) {
+  const stream = useResourceStateStream(resourceSnapshot, enabled)
   return (
     <>
       <output data-testid="stream-status">{stream.status}</output>
@@ -99,6 +99,7 @@ describe('resource-state WebSocket integration', () => {
 
   afterEach(() => {
     cleanup()
+    vi.useRealTimers()
     clearAccessToken()
     vi.unstubAllGlobals()
     vi.restoreAllMocks()
@@ -109,6 +110,26 @@ describe('resource-state WebSocket integration', () => {
       .toBe('wss://port-sync-three.vercel.app/api/ws/resource-state')
     expect(buildResourceStateWebSocketUrl('https://api.example.test/api', 'http://localhost/'))
       .toBe('wss://api.example.test/api/ws/resource-state')
+  })
+
+  it('creates no socket or reconnect timer for a disabled stream and cancels pending retries when disabled', () => {
+    vi.useFakeTimers()
+    const resourceSnapshot = snapshot(page())
+    const { rerender } = render(<StreamHarness resourceSnapshot={resourceSnapshot} enabled={false} />)
+    expect(screen.getByTestId('stream-status')).toHaveTextContent('snapshot')
+    expect(FakeWebSocket.instances).toHaveLength(0)
+    expect(vi.getTimerCount()).toBe(0)
+
+    rerender(<StreamHarness resourceSnapshot={resourceSnapshot} />)
+    expect(FakeWebSocket.instances).toHaveLength(1)
+    act(() => FakeWebSocket.instances[0].serverClose())
+    expect(vi.getTimerCount()).toBe(1)
+
+    rerender(<StreamHarness resourceSnapshot={resourceSnapshot} enabled={false} />)
+    expect(screen.getByTestId('stream-status')).toHaveTextContent('snapshot')
+    expect(vi.getTimerCount()).toBe(0)
+    act(() => vi.advanceTimersByTime(15_000))
+    expect(FakeWebSocket.instances).toHaveLength(1)
   })
 
   it('authenticates with the stored bearer token in the first frame and becomes live after REST load', async () => {
