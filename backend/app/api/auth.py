@@ -4,6 +4,7 @@ from sqlalchemy.exc import IntegrityError
 
 from app.api.dependencies import get_current_user, get_db
 from app.core.auth_rate_limit import enforce_auth_rate_limit
+from app.core.config import get_settings
 from app.core.events import record_event
 from app.core.security import create_access_token, hash_password, verify_password
 from app.models import User
@@ -18,10 +19,10 @@ from app.schemas.entities import (
 router = APIRouter(prefix="/auth", tags=["authentication"])
 
 
-@router.get("/me", response_model=CurrentUserRead)
+@router.get("/me", response_model=CurrentUserRead, response_model_exclude_defaults=True)
 async def current_user(user: User = Depends(get_current_user)) -> CurrentUserRead:
     """Return the verified, active user represented by the bearer token."""
-    return CurrentUserRead(id=user.id, name=user.name, role=user.role)
+    return CurrentUserRead(id=user.id, name=user.name, role=user.role, evaluation_mvp=get_settings().evaluation_mvp)
 
 
 @router.post("/register", response_model=RegistrationPendingResponse, status_code=status.HTTP_202_ACCEPTED)

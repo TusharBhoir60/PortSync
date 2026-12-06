@@ -3,17 +3,20 @@ import time
 from threading import Lock
 
 from fastapi import APIRouter, Depends, HTTPException, Response
+from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm import Session
 
-from app.api.dependencies import require_roles
+from app.api.dependencies import get_db, require_roles
 from app.core.config import get_settings
-from app.models import User
+from app.models import Event, User
+from app.scheduling.academic_policy import ACADEMIC_SOURCE
 from app.scheduling.optimization_api import (
     InvalidOptimizationResult,
     OptimizationInputLimitExceeded,
     create_optimization_response,
 )
-from app.schemas.optimization_api import OptimizationApiRequest, OptimizationApiResponse
+from app.schemas.optimization_api import OptimizationApiRequest, OptimizationApiResponse, OptimizationHorizon
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/operations/scheduling", tags=["operational scheduling"])
@@ -21,6 +24,20 @@ router = APIRouter(prefix="/operations/scheduling", tags=["operational schedulin
 # This is intentionally process-local. It prevents concurrent CPU-heavy solves
 # in one API process but does not coordinate multiple replicas.
 _optimization_admission_lock = Lock()
+
+
+@router.get("/evaluation-window", response_model=OptimizationHorizon)
+def evaluation_window(
+    _actor: User = Depends(require_roles("PORT_OPERATOR")), db: Session = Depends(get_db),
+) -> OptimizationHorizon:
+    if not get_settings().evaluation_mvp:
+        raise HTTPException(404, "Evaluation mode is unavailable")
+    event = db.scalar(select(Event).where(
+        Event.type == "EVALUATION_FIXTURE_CREATED", Event.entity_id == ACADEMIC_SOURCE,
+    ))
+    if event is None:
+        raise HTTPException(503, "The evaluation fixture is unavailable")
+    return OptimizationHorizon(starts_at=event.details["starts_at"], ends_at=event.details["ends_at"])
 
 
 @router.post("/optimization", response_model=OptimizationApiResponse)
@@ -31,8 +48,13 @@ def request_optimization_proposal(
 ) -> OptimizationApiResponse:
     """Return a validated, non-persistent CP-SAT proposal."""
 
-    if get_settings().academic_demo and payload.schema_version == "1.0":
+    if get_settings().academic_inputs and payload.schema_version == "1.0":
         raise HTTPException(status_code=422, detail="Academic proposals require schema version 1.1 for duration provenance")
+    if get_settings().evaluation_mvp and (
+        payload.solver_configuration.num_search_workers != 1
+        or payload.solver_configuration.max_time_seconds > 2
+    ):
+        raise HTTPException(422, "Evaluation proposals use one search worker and up to two solver seconds")
     handler_started = time.perf_counter()
     if not _optimization_admission_lock.acquire(blocking=False):
         raise HTTPException(

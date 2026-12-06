@@ -62,6 +62,8 @@ def _academic_settings(instance_id=None, ttl=600):
         app_name="PortSync API",
         app_env="academic-demo",
         academic_demo=True,
+        academic_inputs=True,
+        evaluation_mvp=False,
         academic_proposal_ttl_seconds=ttl,
         demo_instance_id=instance_id or uuid4(),
         auth_secret=SimpleNamespace(get_secret_value=lambda: "academic-test-secret-0123456789abcdef0123456789"),

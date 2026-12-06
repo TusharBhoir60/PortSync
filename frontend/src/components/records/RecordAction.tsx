@@ -61,10 +61,10 @@ interface ActionProps {
 }
 
 export function RecordAction(props: ActionProps) {
-  const { hasRole } = useAuth()
+  const { hasRole, user } = useAuth()
   const [open, setOpen] = useState(false)
   const [notice, setNotice] = useState('')
-  if (!hasRole(props.role)) return null
+  if (!hasRole(props.role) || user?.evaluation_mvp) return null
   return (
     <div className="min-w-0">
       <button type="button" className={actionButton} onClick={() => { setNotice(''); setOpen(true) }}>{props.label}</button>

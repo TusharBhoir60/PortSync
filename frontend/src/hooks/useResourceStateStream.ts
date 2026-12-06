@@ -5,7 +5,7 @@ import { applyResourceStateEvent, parseResourceStateEvent, type LastResourceEven
 import type { ResourceSnapshot } from '../components/terminal/resourceMapping'
 import type { PortResource } from '../types/api'
 
-export type ResourceStreamStatus = 'connecting' | 'live' | 'reconnecting' | 'disconnected'
+export type ResourceStreamStatus = 'connecting' | 'live' | 'reconnecting' | 'disconnected' | 'snapshot'
 
 interface Overlay {
   resource: PortResource
@@ -34,7 +34,7 @@ export function buildResourceStateWebSocketUrl(
   return endpoint.toString()
 }
 
-export function useResourceStateStream(snapshot: ResourceSnapshot): {
+export function useResourceStateStream(snapshot: ResourceSnapshot, enabled = true): {
   snapshot: ResourceSnapshot
   status: ResourceStreamStatus
 } {
@@ -159,6 +159,7 @@ export function useResourceStateStream(snapshot: ResourceSnapshot): {
   }, [snapshot.loading, snapshot.data, snapshot.error, completeResync])
 
   useEffect(() => {
+    if (!enabled) return
     mountedRef.current = true
     stoppedRef.current = false
     let socketGeneration = 0
@@ -305,7 +306,7 @@ export function useResourceStateStream(snapshot: ResourceSnapshot): {
         socket.close(1000, 'Digital twin unmounted')
       }
     }
-  }, [beginResync, flushBufferedEvents])
+  }, [beginResync, enabled, flushBufferedEvents])
 
   const refetch = useCallback(() => {
     beginResync(true)
@@ -327,5 +328,5 @@ export function useResourceStateStream(snapshot: ResourceSnapshot): {
     }
   }, [snapshot, overlays, refetch])
 
-  return { snapshot: streamedSnapshot, status }
+  return enabled ? { snapshot: streamedSnapshot, status } : { snapshot, status: 'snapshot' }
 }

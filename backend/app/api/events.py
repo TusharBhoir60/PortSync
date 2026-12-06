@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy import func
 from sqlalchemy.orm import Session
+from app.core.config import get_settings
 
 from app.api.dependencies import get_current_user, get_db
 from app.models import Event, User
@@ -21,6 +22,8 @@ async def list_events(
     _actor: User = Depends(get_current_user),
 ) -> Page[EventRead]:
     query = db.query(Event)
+    if get_settings().evaluation_mvp:
+        query = query.filter(Event.entity_type != "USER")
     if entity_type:
         query = query.filter(Event.entity_type == entity_type)
     if entity_id:

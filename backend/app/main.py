@@ -37,7 +37,8 @@ app.include_router(scheduling_router, prefix="/api")
 app.include_router(scheduling_data_router, prefix="/api")
 app.include_router(dispatches_router, prefix="/api")
 app.include_router(events_router, prefix="/api")
-app.include_router(realtime_router, prefix="/api")
+if not settings.evaluation_mvp:
+    app.include_router(realtime_router, prefix="/api")
 
 if settings.academic_demo:
     from app.api.academic_execution import router as academic_execution_router

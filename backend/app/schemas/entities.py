@@ -134,6 +134,7 @@ class CurrentUserRead(BaseModel):
     id: int
     name: str
     role: UserRole
+    evaluation_mvp: bool = False
 
 
 class ResourceCreate(BaseModel):

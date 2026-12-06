@@ -24,7 +24,7 @@ def include_name(name: str, type_: str, _parent_names: dict[str, str]) -> bool:
 
 
 def run_migrations_offline() -> None:
-    if get_settings().academic_demo:
+    if get_settings().academic_inputs:
         raise RuntimeError("Academic migrations require an identity-checked connection")
     context.configure(
         url=config.get_main_option("sqlalchemy.url"),

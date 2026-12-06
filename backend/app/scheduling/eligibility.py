@@ -28,7 +28,7 @@ def usable_duration_profile():
     approved = (DurationProfile.approval_status == "APPROVED") & (
         DurationProfile.provenance_type.in_(["MEASURED", "APPROVED_STUDY"])
     )
-    if not get_settings().academic_demo:
+    if not get_settings().academic_inputs:
         return approved
     return approved | (
         (DurationProfile.approval_status == "DRAFT")

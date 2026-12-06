@@ -42,3 +42,28 @@ def test_actual_unmarked_postgres_is_refused():
             pytest.fail("Unexpected connection to unmarked cluster")
     finally:
         engine.dispose()
+
+
+def test_evaluation_requires_a_pinned_render_target_and_database_marker():
+    values = dict(app_env="evaluation-mvp", evaluation_postgres_host="dpg-eval-a",
+                  demo_instance_id=uuid4(), auth_secret="a" * 40,
+                  database_url="postgresql+psycopg://owner:test@dpg-eval-a/evaluation?sslmode=require")
+    settings = Settings(_env_file=None, **values)
+    assert settings.academic_inputs and not settings.academic_demo
+    for override in (
+        {"app_env": "production"},
+        {"evaluation_postgres_host": "dpg-other-a"},
+        {"evaluation_postgres_host": None},
+        {"demo_instance_id": None},
+        {"database_url": values["database_url"] + "&host=other"},
+        {"database_url": values["database_url"].replace("require", "disable")},
+    ):
+        with pytest.raises(ValidationError):
+            Settings(_env_file=None, **(values | override))
+    engine = create_engine(get_engine().url)
+    try:
+        guard_academic_connections(engine, settings)
+        with pytest.raises(RuntimeError, match="database identity mismatch"), engine.connect():
+            pytest.fail("Unexpected connection to unmarked cluster")
+    finally:
+        engine.dispose()

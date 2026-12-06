@@ -341,6 +341,9 @@ function resourceSnapshotMessage(snapshot: ResourceSnapshot | undefined, mappedC
   }
   if (snapshot.loading) return 'Refreshing resource snapshot. Showing previously fetched records until it completes.'
   if (snapshot.error) return 'Resource refresh failed. Showing the previous fetched resource snapshot.'
+  if (connectionStatus === 'snapshot') {
+    return `Synthetic academic records are mapped to ${mappedCount} of 20 schematic cranes and trucks.`
+  }
   const streamNote = connectionStatus === 'live'
     ? 'Persisted resource state may update over the authenticated event stream.'
     : `Resource event stream is ${connectionStatus}; values remain the last fetched or received persisted state.`
@@ -609,7 +612,7 @@ export function TerminalMap({
             data-resource-connection-status={resourceConnectionStatus}
             className={`text-xs font-semibold ${resourceConnectionStatus === 'live' ? 'text-port-teal' : 'text-port-muted'}`}
           >
-            Resource events: {resourceConnectionStatus[0].toUpperCase() + resourceConnectionStatus.slice(1)}
+            Resource events: {resourceConnectionStatus === 'snapshot' ? 'Snapshot only' : resourceConnectionStatus[0].toUpperCase() + resourceConnectionStatus.slice(1)}
           </p>
         {resourceSnapshot && (
           <button

@@ -6,8 +6,12 @@ from app.core.config import Settings
 
 
 def guard_academic_connections(engine: Engine, settings: Settings) -> None:
-    if not settings.academic_demo:
+    if not settings.academic_inputs:
         return
+    if settings.evaluation_mvp:
+        expected = (engine.url.database, engine.url.username, f"portsync-evaluation:{settings.demo_instance_id}")
+    else:
+        expected = ("portsync_academic", "academic_app", f"portsync-academic:{settings.demo_instance_id}")
 
     @event.listens_for(engine, "connect")
     def verify_identity(connection, _record):
@@ -18,6 +22,5 @@ def guard_academic_connections(engine: Engine, settings: Settings) -> None:
             """)
             identity = cursor.fetchone()
         connection.rollback()
-        expected = ("portsync_academic", "academic_app", f"portsync-academic:{settings.demo_instance_id}")
         if identity != expected:
             raise RuntimeError("Academic database identity mismatch")
