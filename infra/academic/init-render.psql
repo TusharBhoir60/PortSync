@@ -1,9 +1,11 @@
--- Run once through psql as the initial owner of a new evaluator-only Render instance.
+-- Run once through psql as the owner of a new evaluator-only Neon or Render database.
 \set ON_ERROR_STOP on
 BEGIN;
 DO $$
 BEGIN
-    IF current_database() <> 'portsync_academic' OR current_user <> 'evaluator_owner' THEN
+    IF current_database() <> 'portsync_academic' OR current_user <> 'evaluator_owner'
+       OR NOT EXISTS (SELECT FROM pg_database WHERE datname = current_database()
+                      AND pg_get_userbyid(datdba) = current_user) THEN
         RAISE EXCEPTION 'Expected the new evaluator database and its bootstrap owner';
     END IF;
     IF EXISTS (SELECT FROM pg_database WHERE datname = current_database()

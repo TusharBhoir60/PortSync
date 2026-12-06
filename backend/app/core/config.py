@@ -15,6 +15,8 @@ class Settings(BaseSettings):
     evaluator_allowed_origins: list[str] = Field(default_factory=list)
     evaluator_render_postgres_host: str | None = None
     evaluator_render_redis_host: str | None = None
+    evaluator_neon_postgres_host: str | None = None
+    evaluator_upstash_redis_host: str | None = None
     evaluator_session_ttl_seconds: int = Field(default=1800, ge=60, le=3600)
     academic_proposal_ttl_seconds: int = Field(default=600, ge=1, le=3600)
     demo_instance_id: UUID | None = None
@@ -37,6 +39,13 @@ class Settings(BaseSettings):
     login_rate_window_seconds: int = Field(default=900, ge=60, le=86400)
     auth_rate_limit_redis_max_connections: int = Field(default=32, ge=1, le=256)
 
+    @property
+    def hosted_evaluator(self) -> bool:
+        return any(host is not None for host in (
+            self.evaluator_render_postgres_host, self.evaluator_render_redis_host,
+            self.evaluator_neon_postgres_host, self.evaluator_upstash_redis_host,
+        ))
+
     @model_validator(mode="after")
     def validate_environment(self) -> "Settings":
         if self.academic_demo != (self.app_env == "academic-demo"):
@@ -46,8 +55,11 @@ class Settings(BaseSettings):
         if any(not re.fullmatch(r"https://[a-zA-Z0-9.-]+(?::[0-9]+)?", origin)
                for origin in self.evaluator_allowed_origins):
             raise ValueError("Evaluator origins must be exact HTTPS origins")
-        managed = self.evaluator_render_postgres_host is not None or self.evaluator_render_redis_host is not None
-        if managed and not self.evaluator_access:
+        render = self.evaluator_render_postgres_host is not None or self.evaluator_render_redis_host is not None
+        external = self.evaluator_neon_postgres_host is not None or self.evaluator_upstash_redis_host is not None
+        if render and external:
+            raise ValueError("Configure a single evaluator hosting mode")
+        if self.hosted_evaluator and not self.evaluator_access:
             raise ValueError("Managed academic services require read-only evaluator mode")
         if self.academic_demo:
             url = make_url(self.database_url)
@@ -57,19 +69,39 @@ class Settings(BaseSettings):
                 or (url.database, url.username) != ("portsync_academic", "academic_app")
             ):
                 raise ValueError("Invalid isolated academic database configuration")
-            if managed:
+            if self.hosted_evaluator:
                 redis = make_url(self.redis_url)
+                if external:
+                    postgres_host = self.evaluator_neon_postgres_host
+                    redis_host = self.evaluator_upstash_redis_host
+                    if not (
+                        re.fullmatch(r"ep-(?![a-z0-9-]*-pooler\.)[a-z0-9-]+\.[a-z0-9-]+\.(?:aws|azure)\.neon\.tech", postgres_host or "")
+                        and re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*\.upstash\.io", redis_host or "")
+                    ):
+                        raise ValueError("Configure exact direct Neon and Upstash hostnames")
+                    postgres_query = {"sslmode": "verify-full", "sslrootcert": "/etc/ssl/certs/ca-certificates.crt"}
+                    redis_query = {"ssl_cert_reqs": "required", "ssl_check_hostname": "true"}
+                    redis_driver = "rediss"
+                else:
+                    postgres_host = self.evaluator_render_postgres_host
+                    redis_host = self.evaluator_render_redis_host
+                    if not (
+                        re.fullmatch(r"dpg-[a-z0-9]+(?:-[a-z0-9]+)*", postgres_host or "")
+                        and re.fullmatch(r"red-[a-z0-9]+(?:-[a-z0-9]+)*", redis_host or "")
+                    ):
+                        raise ValueError("Configure exact Render private hostnames")
+                    postgres_query = {"sslmode": "require"}
+                    redis_query = {}
+                    redis_driver = "redis"
                 if not (
-                    re.fullmatch(r"dpg-[a-z0-9]+(?:-[a-z0-9]+)*", self.evaluator_render_postgres_host or "")
-                    and url.host == self.evaluator_render_postgres_host and url.port in (None, 5432)
-                    and url.password and url.query == {"sslmode": "require"}
+                    url.host == postgres_host and url.port in (None, 5432)
+                    and url.password and url.query == postgres_query
                 ):
                     raise ValueError("Invalid managed evaluator PostgreSQL target")
                 if not (
-                    re.fullmatch(r"red-[a-z0-9]+(?:-[a-z0-9]+)*", self.evaluator_render_redis_host or "")
-                    and redis.host == self.evaluator_render_redis_host and redis.port == 6379
-                    and redis.drivername == "redis" and redis.username == "default" and redis.password
-                    and redis.database in (None, "", "0") and not redis.query
+                    redis.host == redis_host and redis.port == 6379
+                    and redis.drivername == redis_driver and redis.username == "default" and redis.password
+                    and redis.database in (None, "", "0") and redis.query == redis_query
                 ):
                     raise ValueError("Invalid managed evaluator Key Value target")
                 if not (

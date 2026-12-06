@@ -29,16 +29,19 @@ def fixture_window(db: Session) -> EvaluatorWindow:
     ).order_by(Event.id).limit(1))
     if event is None:
         raise HTTPException(503, "The academic dataset is unavailable")
-    if get_settings().evaluator_render_postgres_host:
+    if get_settings().hosted_evaluator:
         accounts = db.execute(select(User.email, User.role, User.active, User.account_status).limit(2)).all()
         if accounts != [(EVALUATOR_FIXTURE_EMAIL, None, False, "DISABLED")]:
             raise HTTPException(503, "The hosted evaluator requires its dedicated fixture database")
     return EvaluatorWindow.model_validate(event.details)
 
 
-@router.post("/auth/demo", response_model=TokenResponse)
-def start_evaluator_session(request: Request, response: Response, db: Session = Depends(get_db)) -> TokenResponse:
+def limit_evaluator_session(request: Request) -> None:
     enforce_auth_rate_limit(request, action="evaluator_session")
+
+
+@router.post("/auth/demo", response_model=TokenResponse, dependencies=[Depends(limit_evaluator_session)])
+def start_evaluator_session(response: Response, db: Session = Depends(get_db)) -> TokenResponse:
     check_identity(db)
     fixture_window(db)
     token, ttl = create_evaluator_token()

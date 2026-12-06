@@ -20,7 +20,7 @@ export async function login(credentials: LoginRequest, signal?: AbortSignal): Pr
 
 export async function startDemo(): Promise<void> {
   const result = await apiRequest<TokenResponse>('/auth/demo', {
-    method: 'POST', auth: false, audience: 'evaluator',
+    method: 'POST', auth: false, audience: 'evaluator', timeoutMs: 90_000,
   })
   setAccessToken(result.access_token, true)
 }

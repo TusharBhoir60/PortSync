@@ -9,12 +9,13 @@ from app.core.config import get_settings
 
 @lru_cache
 def get_engine() -> Engine:
+    settings = get_settings()
     engine = create_engine(
-        get_settings().database_url,
+        settings.database_url,
         pool_pre_ping=True,
-        connect_args={"connect_timeout": 2},
+        connect_args={"connect_timeout": 8 if settings.evaluator_neon_postgres_host else 2},
     )
-    guard_academic_connections(engine, get_settings())
+    guard_academic_connections(engine, settings)
     return engine
 
 

@@ -13,7 +13,7 @@ async def live() -> dict[str, str]:
 
 
 @router.get("/ready", summary="Dependency readiness probe")
-async def ready() -> dict[str, object]:
+def ready() -> dict[str, object]:
     checks: dict[str, Callable[[], None]] = {
         "postgresql": health.check_database,
         "redis": health.check_redis,

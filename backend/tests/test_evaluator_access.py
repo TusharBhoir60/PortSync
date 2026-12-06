@@ -1,3 +1,4 @@
+import ssl
 from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
@@ -6,6 +7,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 from redis.exceptions import ConnectionError
+from redis.connection import SSLConnection
 from sqlalchemy import func, select, text
 
 from app import academic_fixture
@@ -40,6 +42,50 @@ def test_managed_evaluator_requires_pinned_private_stores_and_authenticated_mqtt
             Settings(_env_file=None, **(options | change))
 
 
+def test_neon_and_upstash_require_direct_pinned_tls_connections(settings):
+    postgres_host = "ep-example-a1b2c3d4.us-east-2.aws.neon.tech"
+    redis_host = "example-123.upstash.io"
+    options = settings.model_dump() | dict(
+        evaluator_neon_postgres_host=postgres_host, evaluator_upstash_redis_host=redis_host,
+        database_url=f"postgresql+psycopg://academic_app:test@{postgres_host}/portsync_academic"
+                     "?sslmode=verify-full&sslrootcert=/etc/ssl/certs/ca-certificates.crt",
+        redis_url=f"rediss://default:test@{redis_host}:6379/0?ssl_cert_reqs=required&ssl_check_hostname=true",
+        mqtt_host="broker.example.test", mqtt_port=8883, mqtt_tls=True, mqtt_username="probe", mqtt_password="test",
+    )
+    config = Settings(_env_file=None, **options)
+    assert config.hosted_evaluator
+    pool = auth_rate_limit._connection_pool(config.redis_url, 8)
+    assert auth_rate_limit._connection_pool(config.redis_url, 8) is pool
+    connection = pool.make_connection()
+    assert isinstance(connection, SSLConnection)
+    assert connection.host == redis_host
+    assert connection.cert_reqs == ssl.CERT_REQUIRED
+    assert connection.check_hostname is True
+    for change in (
+        {"evaluator_neon_postgres_host": "ep-other.us-east-2.aws.neon.tech"},
+        {"evaluator_upstash_redis_host": "other.upstash.io"},
+        {"evaluator_neon_postgres_host": None},
+        {"evaluator_render_postgres_host": "dpg-eval-a"},
+        {"evaluator_access": False}, {"app_env": "production"},
+        {"database_url": options["database_url"].replace("verify-full", "require")},
+        {"database_url": options["database_url"] + "&hostaddr=127.0.0.1"},
+        {"database_url": options["database_url"].replace("academic_app", "evaluator_owner")},
+        {"database_url": options["database_url"].replace("portsync_academic", "neondb")},
+        {"redis_url": options["redis_url"].replace("rediss:", "redis:")},
+        {"redis_url": options["redis_url"].replace("required", "none")},
+        {"redis_url": options["redis_url"].replace("true", "false")},
+        {"redis_url": options["redis_url"] + "&ssl_check_hostname=false"},
+    ):
+        with pytest.raises(ValidationError):
+            Settings(_env_file=None, **(options | change))
+    for bad_host in (postgres_host.replace(".us-east", "-pooler.us-east"), postgres_host + ".example.org"):
+        with pytest.raises(ValidationError):
+            Settings(_env_file=None, **(options | {
+                "evaluator_neon_postgres_host": bad_host,
+                "database_url": options["database_url"].replace(postgres_host, bad_host),
+            }))
+
+
 def test_fresh_evaluator_fixture_needs_no_operational_accounts(db_session, settings, monkeypatch):
     monkeypatch.setattr(academic_fixture, "get_settings", lambda: settings)
     with db_session.begin_nested() as transaction:
@@ -55,7 +101,7 @@ def test_fresh_evaluator_fixture_needs_no_operational_accounts(db_session, setti
     assert db_session.scalar(select(func.count(User.id))) == 1
     author = db_session.scalars(select(User)).one()
     assert (author.account_status, author.role, author.active) == ("DISABLED", None, False)
-    settings.evaluator_render_postgres_host = "dpg-eval-a"
+    settings.evaluator_neon_postgres_host = "ep-test.us-east-2.aws.neon.tech"
     assert evaluator.fixture_window(db_session).starts_at.isoformat() == window["starts_at"]
     db_session.add(User(name="Another identity", email="second@example.test", role=None,
                         password_hash="!", account_status="PENDING", active=False))

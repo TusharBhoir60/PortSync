@@ -21,8 +21,10 @@ def check_redis() -> None:
         socket_timeout=1,
         decode_responses=True,
     )
-    client.ping()
-    client.close()
+    try:
+        client.ping()
+    finally:
+        client.close()
 
 
 def check_mqtt() -> None:

@@ -31,7 +31,7 @@ function SystemPage() {
     <section className="space-y-4">
       <p className="text-sm font-semibold uppercase tracking-[0.2em] text-cyan-300">System</p>
       <h2 className="text-3xl font-semibold text-white">Foundation services</h2>
-      <p className="max-w-2xl text-slate-300">Live dependency state is read from the backend readiness endpoint. The shared shell check is reused here.</p>
+      <p className="max-w-2xl text-slate-300">The backend readiness check reports dependency health. Reload the page to check again.</p>
       <ApiStatus state={backendReadiness} />
     </section>
   )

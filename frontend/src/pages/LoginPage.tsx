@@ -71,6 +71,7 @@ export function LoginPage() {
             {pending === 'evaluator' ? 'Opening demo…' : 'Explore Interactive Demo'}
           </button>
           <p className="text-sm text-port-text-secondary">Read-only access to synthetic academic records and scheduling proposals. No account needed.</p>
+          {pending === 'evaluator' && <p role="status" className="text-sm text-port-text-secondary">The free demo can take about a minute to wake up.</p>}
         </div>}
         {error && <p role="alert" className="mt-4 break-words rounded-lg border border-rose-400/30 bg-rose-400/10 px-3 py-2 text-sm text-rose-200">{error}</p>}
         <form className="mt-8 space-y-5" onSubmit={(event: FormEvent<HTMLFormElement>) => {

@@ -44,6 +44,7 @@ describe('authenticated foundation application shell', () => {
     vi.useRealTimers()
     clearAccessToken()
     vi.unstubAllGlobals()
+    vi.unstubAllEnvs()
     vi.restoreAllMocks()
   })
 
@@ -229,6 +230,29 @@ describe('authenticated foundation application shell', () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(30_000) })
     expect(screen.getByRole('status', { name: 'Backend API readiness: Ready' })).toBeInTheDocument()
     expect(readinessCalls).toBe(2)
+  })
+
+  it('shows real evaluator readiness without polling idle services', async () => {
+    vi.useFakeTimers()
+    vi.stubEnv('VITE_EVALUATOR_API_BASE_URL', 'https://evaluation.example.test/api')
+    setAccessToken('demo-token', true)
+    let readinessCalls = 0
+    vi.mocked(fetch).mockImplementation((input) => {
+      const url = String(input)
+      if (url.endsWith('/auth/me')) {
+        return Promise.resolve(response({ id: -1, name: 'Academic evaluator', role: 'DEMO_VIEWER' }))
+      }
+      if (url.endsWith('/health/ready')) {
+        readinessCalls += 1
+        return Promise.resolve(response(readiness(503), 503))
+      }
+      return Promise.resolve(response({ items: [], page: 1, page_size: 5, total: 0 }))
+    })
+    render(<MemoryRouter initialEntries={['/system']}><App /></MemoryRouter>)
+    await act(async () => { await vi.advanceTimersByTimeAsync(0) })
+    expect(screen.getAllByRole('status', { name: 'Backend API readiness: Degraded' }).length).toBeGreaterThan(0)
+    await act(async () => { await vi.advanceTimersByTimeAsync(60_000) })
+    expect(readinessCalls).toBe(1)
   })
 
   it('shows an unknown route after session verification', async () => {
