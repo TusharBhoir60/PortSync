@@ -357,7 +357,9 @@ def test_worker_restarts_network_loop_after_requested_disconnect(monkeypatch):
                 raise KeyboardInterrupt
             return worker.mqtt.MQTT_ERR_SUCCESS
 
-    monkeypatch.setattr(worker, "get_settings", lambda: SimpleNamespace(mqtt_host="broker", mqtt_port=1883))
+    monkeypatch.setattr(worker, "get_settings", lambda: SimpleNamespace(
+        mqtt_host="broker", mqtt_port=1883, evaluation_mvp=False,
+    ))
     monkeypatch.setattr(worker, "build_client", LoopClient)
     monkeypatch.setattr(worker.time, "sleep", lambda _seconds: None)
     with pytest.raises(KeyboardInterrupt):

@@ -46,6 +46,7 @@ export interface CurrentUser {
   id: number
   name: string
   role: UserRole
+  evaluation_mvp?: boolean
 }
 
 export interface LoginRequest {

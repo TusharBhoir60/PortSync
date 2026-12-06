@@ -263,6 +263,8 @@ def build_client() -> mqtt.Client:
 
 def run_worker() -> None:
     settings = get_settings()
+    if settings.evaluation_mvp:
+        raise RuntimeError("Telemetry ingestion is disabled in the evaluation runtime")
     client = build_client()
     logger.info("Starting MQTT telemetry worker")
     while True:

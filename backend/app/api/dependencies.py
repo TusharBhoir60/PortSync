@@ -6,7 +6,9 @@ from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import text
 from sqlalchemy.orm import Session
+from starlette.requests import Request
 
+from app.core.config import get_settings
 from app.core.database import get_engine, get_session_factory
 from app.core.security import decode_access_token
 from app.models import User
@@ -42,6 +44,7 @@ def get_repeatable_read_db() -> Generator[Session, None, None]:
 
 
 def get_current_user(
+    request: Request,
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
     db: Session = Depends(get_db),
 ) -> User:
@@ -55,6 +58,16 @@ def get_current_user(
     user = resolve_access_token(credentials.credentials, db)
     if user is None:
         raise unauthorized
+    if get_settings().evaluation_mvp and request.method not in {"GET", "HEAD"}:
+        # These POSTs use read-only scheduling snapshots. Account writes still enforce ADMIN.
+        endpoint = request.scope.get("endpoint")
+        module = getattr(endpoint, "__module__", "")
+        name = getattr(endpoint, "__name__", "")
+        if module != "app.api.users" and (module, name) not in {
+            ("app.api.scheduling_data", "check_scheduling_eligibility"),
+            ("app.api.optimization", "request_optimization_proposal"),
+        }:
+            raise HTTPException(403, "Evaluation operational records are read-only")
     return user
 
 

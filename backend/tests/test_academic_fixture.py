@@ -55,6 +55,34 @@ def test_fixture_collision_rolls_back_prior_inserts(db_session):
     assert db.get(YardSlot, "ACA-Y7").block == "EXISTING"
 
 
+def test_evaluation_reuses_approved_users_and_seeds_once(db_session):
+    admin, operator = accounts(db_session)
+    db_session.add(Event(entity_type="USER", entity_id=str(admin.id), type="ADMIN_BOOTSTRAPPED", details={}))
+    db_session.flush()
+    before = db_session.scalar(select(func.count(User.id)))
+    manifest = fixture._apply_evaluation(db_session, admin.id, operator.id)
+    db_session.flush()
+    assert len(manifest["job_ids"]) == 8
+    assert fixture._apply_evaluation(db_session, admin.id, operator.id) == manifest
+    assert db_session.scalar(select(func.count(User.id))) == before
+    assert db_session.scalar(select(func.count(Job.id))) == 8
+
+
+def test_evaluation_refuses_any_existing_operational_rows_or_events(db_session):
+    admin, operator = accounts(db_session)
+    with db_session.begin_nested() as transaction:
+        db_session.add(YardSlot(id="UNRELATED", block="EXISTING", capacity=1))
+        db_session.flush()
+        with pytest.raises(ValueError, match="empty operational database"):
+            fixture._apply_evaluation(db_session, admin.id, operator.id)
+        transaction.rollback()
+    db_session.add(Event(entity_type="JOB", entity_id="1000", type="OLD_OPERATION", details={}))
+    db_session.flush()
+    with pytest.raises(ValueError, match="empty operational database"):
+        fixture._apply_evaluation(db_session, admin.id, operator.id)
+    assert db_session.scalar(select(func.count(Resource.id))) == 0
+
+
 def test_refresh_appends_only_after_expiry_and_preserves_operator_changes(db_session):
     db = db_session
     admin, operator = accounts(db)
@@ -78,7 +106,7 @@ def test_refresh_appends_only_after_expiry_and_preserves_operator_changes(db_ses
     assert db.scalar(select(func.count(ResourceAvailabilityWindow.id))) == 4
 
 
-@pytest.mark.parametrize("environment", ["development", "production", "academic-demo"])
+@pytest.mark.parametrize("environment", ["development", "production", "academic-demo", "evaluation-mvp"])
 def test_persisted_draft_is_confined_to_academic_policy(db_session, monkeypatch, environment):
     from app.core.config import Settings
     from app.scheduling import eligibility
@@ -89,15 +117,19 @@ def test_persisted_draft_is_confined_to_academic_policy(db_session, monkeypatch,
     accounts(db)
     m = fixture._apply(db, False)
     db.flush()
+    evaluation = {"evaluation_postgres_host": "dpg-eval-a",
+                  "database_url": "postgresql+psycopg://operator:test@dpg-eval-a/demo?sslmode=require"}
     settings = Settings(app_env=environment, academic_demo=environment == "academic-demo",
                         auth_secret="x" * 40, demo_instance_id=uuid4(), mqtt_host="mosquitto",
                         redis_url="redis://redis:6379/0",
-                        database_url="postgresql+psycopg://academic_app@postgres:5432/portsync_academic")
+                        **(evaluation if environment == "evaluation-mvp" else {
+                            "database_url": "postgresql+psycopg://academic_app@postgres:5432/portsync_academic",
+                        }))
     monkeypatch.setattr(eligibility, "get_settings", lambda: settings)
     monkeypatch.setattr("app.scheduling.optimization_snapshot.get_settings", lambda: settings)
     req = EligibilityRequest(job_ids=m["job_ids"][:1], starts_at=m["starts_at"], ends_at=m["ends_at"])
     problem = build_validated_optimization_problem(db, req)
-    if environment == "academic-demo":
+    if settings.academic_inputs:
         assert problem.input_provenance == "ACADEMIC_SNAPSHOT"
         assert problem.jobs[0].duration_profile_provenance == "SYNTHETIC"
         db.get(DurationProfile, m["profile_id"]).source = "unrelated"

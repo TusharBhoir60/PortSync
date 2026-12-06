@@ -97,3 +97,40 @@ def test_current_user_rejects_inactive_accounts(override_db):
 
     assert response.status_code == 401
     assert response.json()["code"] == "UNAUTHENTICATED"
+
+
+def test_evaluation_blocks_operational_writes_and_preserves_admin_approval(override_db, monkeypatch):
+    from app.api import dependencies, optimization
+
+    settings = get_settings()
+    evaluation = settings.model_copy(update={"app_env": "evaluation-mvp"})
+    monkeypatch.setattr(dependencies, "get_settings", lambda: evaluation)
+    monkeypatch.setattr(optimization, "get_settings", lambda: evaluation)
+
+    operator = user(override_db)
+    admin = user(override_db, role="ADMIN")
+    pending = User(name="Pending evaluator", email="pending-evaluation@example.test",
+                   password_hash="unused-test-only", active=False, account_status="PENDING")
+    override_db.add(pending)
+    override_db.flush()
+    operator_headers = {"Authorization": f"Bearer {create_access_token(operator.id)[0]}"}
+    admin_headers = {"Authorization": f"Bearer {create_access_token(admin.id)[0]}"}
+    for headers in (operator_headers, admin_headers):
+        blocked = request("POST", "/api/vessels", headers=headers, json={"imo": "1234567", "name": "Blocked"})
+        assert blocked.status_code == 403
+        assert blocked.json()["message"] == "Evaluation operational records are read-only"
+    approval = f"/api/users/{pending.id}/approve"
+    assert request("POST", approval, headers=operator_headers, json={"role": "PORT_OPERATOR"}).status_code == 403
+    approved = request("POST", approval, headers=admin_headers, json={"role": "PORT_OPERATOR"})
+    assert approved.status_code == 200
+    assert approved.json()["role"] == "PORT_OPERATOR"
+    proposal = request("POST", "/api/operations/scheduling/optimization", headers=operator_headers, json={
+        "schema_version": "1.1",
+        "job_ids": [2147483647],
+        "horizon": {"starts_at": "2026-01-01T00:00:00Z", "ends_at": "2026-01-01T01:00:00Z"},
+        "solver_configuration": {"max_time_seconds": 2, "num_search_workers": 1},
+        "objective_configuration": {"primary": "MINIMIZE_UNASSIGNED_JOBS"},
+    })
+    assert proposal.status_code == 200
+    assert not proposal.json()["assignments"]
+    assert "X-Academic-Proposal" not in proposal.headers

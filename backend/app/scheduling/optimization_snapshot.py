@@ -182,7 +182,7 @@ def build_validated_optimization_problem(
         data_snapshot_at=eligibility.data_snapshot_at,
         horizon=horizon,
         jobs=tuple(jobs),
-        input_provenance="ACADEMIC_SNAPSHOT" if get_settings().academic_demo else "OPERATIONAL_SNAPSHOT",
+        input_provenance="ACADEMIC_SNAPSHOT" if get_settings().academic_inputs else "OPERATIONAL_SNAPSHOT",
         active_reservations=active_reservations,
         excluded_jobs=tuple(excluded),
         objective_config=ObjectiveConfiguration(soft_deadline_policy=soft_deadline_policy),

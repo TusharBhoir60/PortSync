@@ -7,10 +7,11 @@ import json
 from psycopg.types.range import Range
 from sqlalchemy import func, select, text
 
+from app.core.config import get_settings
 from app.core.database import get_session_factory, require_academic_database
 from app.core.events import record_event
 from app.models import (
-    Capability, Container, Dispatch, DurationProfile, Event, Job, JobResourceRequirement,
+    Base, Capability, Container, Dispatch, DurationProfile, Event, Job, JobResourceRequirement,
     Resource, ResourceAvailabilityWindow, ResourceCapability, User, Vessel, VesselVisit, YardSlot,
 )
 from app.scheduling.academic_policy import (
@@ -125,7 +126,39 @@ def _apply(db, refresh):
     return _period(db, start, capability, admin, 1, jobs)
 
 
-def run(refresh=False):
+def _apply_evaluation(db, admin_id, operator_id):
+    db.execute(text("SELECT pg_advisory_xact_lock(741932807)"))
+    manifest = db.scalar(select(Event).where(
+        Event.type == "EVALUATION_FIXTURE_CREATED", Event.entity_id == ACADEMIC_SOURCE,
+    ))
+    if manifest is not None:
+        return manifest.details
+    operational_tables = [table for table in Base.metadata.sorted_tables if table.name not in {"users", "events"}]
+    tables = ", ".join(sorted(table.name for table in operational_tables))
+    db.execute(text(f"LOCK TABLE {tables}, events IN SHARE ROW EXCLUSIVE MODE"))
+    if any(db.scalar(select(1).select_from(table).limit(1)) for table in operational_tables) or db.scalar(
+        select(Event.id).where(Event.entity_type != "USER").limit(1),
+    ) is not None:
+        raise ValueError("The evaluation fixture requires an empty operational database")
+    admin = db.get(User, admin_id)
+    operator = db.get(User, operator_id)
+    for account, role in ((admin, "ADMIN"), (operator, "PORT_OPERATOR")):
+        if not account or not account.active or (account.role, account.account_status) != (role, "ACTIVE"):
+            raise ValueError(f"Fixture attribution requires an existing approved {role} account")
+    start = db.scalar(select(func.clock_timestamp())).replace(microsecond=0)
+    capability, jobs = _dataset(db, start, admin, operator)
+    manifest = _period(db, start, capability, admin, 1, jobs)
+    record_event(db, entity_type="ACADEMIC_FIXTURE", entity_id=ACADEMIC_SOURCE,
+                 event_type="EVALUATION_FIXTURE_CREATED", actor=None, details=manifest)
+    return manifest
+
+
+def run(refresh=False, *, admin_id=None, operator_id=None):
+    if get_settings().evaluation_mvp:
+        if refresh or admin_id is None or operator_id is None:
+            raise ValueError("Evaluation initialization requires --admin-id and --operator-id")
+        with get_session_factory().begin() as db:
+            return _apply_evaluation(db, admin_id, operator_id)
     require_academic_database()
     with get_session_factory().begin() as db:
         return _apply(db, refresh)
@@ -134,4 +167,7 @@ def run(refresh=False):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--refresh-expired", action="store_true")
-    print(json.dumps(run(parser.parse_args().refresh_expired), indent=2))
+    parser.add_argument("--admin-id", type=int)
+    parser.add_argument("--operator-id", type=int)
+    args = parser.parse_args()
+    print(json.dumps(run(args.refresh_expired, admin_id=args.admin_id, operator_id=args.operator_id), indent=2))
