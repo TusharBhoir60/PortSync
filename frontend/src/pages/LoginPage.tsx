@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { Link, Navigate, useLocation } from 'react-router-dom'
-import { ApiError } from '../api/client'
+import { ApiError, evaluatorAvailable } from '../api/client'
 import { useAuth } from '../auth/AuthContext'
 
 interface LoginLocationState {
@@ -23,28 +23,31 @@ function loginError(error: unknown): string {
 }
 
 export function LoginPage() {
-  const { status, login } = useAuth()
+  const { status, login, startDemo } = useAuth()
   const location = useLocation()
   const destination = returnPath(location.state)
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
-  const [submitting, setSubmitting] = useState(false)
+  const [pending, setPending] = useState<'account' | 'evaluator' | null>(null)
+  const submitting = pending !== null
   const [error, setError] = useState<string | null>(null)
 
   if (status === 'authenticated') return <Navigate to={destination} replace />
 
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
+  async function authenticate(audience: 'account' | 'evaluator') {
     if (submitting) return
-    setSubmitting(true)
+    setPending(audience)
     setError(null)
     try {
-      await login({ email: email.trim(), password })
+      if (audience === 'evaluator') await startDemo()
+      else await login({ email: email.trim(), password })
     } catch (reason) {
-      setError(loginError(reason))
+      setError(audience === 'account' ? loginError(reason) : reason instanceof ApiError && reason.status === 429
+        ? 'Too many demo requests. Wait a minute and try again.'
+        : 'The academic demo is temporarily unavailable. Try again shortly.')
     } finally {
-      setSubmitting(false)
+      setPending(null)
     }
   }
 
@@ -62,7 +65,18 @@ export function LoginPage() {
         <h1 id="login-heading" className="mt-2 text-2xl font-semibold tracking-tight text-white">Sign in to PortSync</h1>
         <p className="mt-2 text-sm text-port-text-secondary">Use your PortSync account to continue.</p>
 
-        <form className="mt-8 space-y-5" onSubmit={handleSubmit}>
+        {evaluatorAvailable() && <div className="mt-6 space-y-2 rounded-md border border-port-border bg-port-secondary p-4">
+          <button type="button" disabled={submitting} onClick={() => void authenticate('evaluator')}
+            className="w-full rounded-md bg-port-teal px-4 py-3 font-semibold text-port-bg hover:bg-port-teal/90 focus-visible:outline-2 focus-visible:outline-port-cyan disabled:opacity-60">
+            {pending === 'evaluator' ? 'Opening demo…' : 'Explore Interactive Demo'}
+          </button>
+          <p className="text-sm text-port-text-secondary">Read-only access to synthetic academic records and scheduling proposals. No account needed.</p>
+        </div>}
+        {error && <p role="alert" className="mt-4 break-words rounded-lg border border-rose-400/30 bg-rose-400/10 px-3 py-2 text-sm text-rose-200">{error}</p>}
+        <form className="mt-8 space-y-5" onSubmit={(event: FormEvent<HTMLFormElement>) => {
+          event.preventDefault()
+          void authenticate('account')
+        }}>
           <div>
             <label htmlFor="email" className="mb-2 block text-sm font-medium text-port-primary">Email</label>
             <input
@@ -103,13 +117,12 @@ export function LoginPage() {
               </button>
             </div>
           </div>
-          {error && <p role="alert" className="break-words rounded-lg border border-rose-400/30 bg-rose-400/10 px-3 py-2 text-sm text-rose-200">{error}</p>}
           <button
             type="submit"
             disabled={submitting}
             className="flex w-full items-center justify-center rounded-md bg-port-teal px-4 py-3 font-semibold text-port-bg transition-colors hover:bg-port-teal/90 focus:outline-2 focus:outline-offset-2 focus:outline-port-cyan disabled:cursor-wait disabled:opacity-60"
           >
-            {submitting ? 'Signing in…' : 'Sign in'}
+            {pending === 'account' ? 'Signing in…' : 'Sign in'}
           </button>
         </form>
         <p className="mt-6 text-center text-sm text-port-text-secondary">Need PortSync access? <Link to="/register" className="font-medium text-port-teal underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-port-cyan">Request an account</Link></p>

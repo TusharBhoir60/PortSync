@@ -1,6 +1,8 @@
+import { useAuth } from '../auth/AuthContext'
+import { localInput } from '../components/records/RecordAction'
 import { academicExecution, ApproveProposal } from '../components/AcademicExecution'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { ApiError, getValidationIssues } from '../api/client'
+import { ApiError, apiRequest, getValidationIssues } from '../api/client'
 import { checkSchedulingEligibility, requestOptimizationProposal } from '../api/services/optimization'
 import { listJobs } from '../api/services/jobs'
 import type {
@@ -126,6 +128,7 @@ export function ProposalResult({ result }: { result: OptimizationApiResponse }) 
 }
 
 export function OptimizationWorkspace() {
+  const evaluator = useAuth().hasRole('DEMO_VIEWER')
   const [jobs, setJobs] = useState<OperationalJob[]>([])
   const [page, setPage] = useState(1)
   const [total, setTotal] = useState(0)
@@ -163,6 +166,23 @@ export function OptimizationWorkspace() {
     }).finally(() => { if (active) setJobsLoading(false) })
     return () => { active = false; controller.abort() }
   }, [page, jobsRefresh])
+
+  useEffect(() => {
+    if (!evaluator) return
+    const controller = new AbortController()
+    void apiRequest<{ starts_at: string; ends_at: string }>('/operations/scheduling/demo-window', {
+      signal: controller.signal,
+    }).then(window => {
+      if (controller.signal.aborted) return
+      const start = Math.ceil(Date.parse(window.starts_at) / 60_000) * 60_000
+      const end = Math.min(start + 3_600_000, Date.parse(window.ends_at))
+      setStartsAt(value => value || localInput(new Date(start).toISOString()).slice(0, 16))
+      setEndsAt(value => value || localInput(new Date(end).toISOString()).slice(0, 16))
+    }).catch(() => {
+      if (!controller.signal.aborted) setFormError('Could not load the demo planning window. Reload the page to retry.')
+    })
+    return () => controller.abort()
+  }, [evaluator])
 
   const eligibleIds = useMemo(() => new Set(eligibility?.items.filter((item) => item.status === 'ELIGIBLE').map((item) => item.job_id) ?? []), [eligibility])
   const startIso = asIso(startsAt)
@@ -252,6 +272,7 @@ export function OptimizationWorkspace() {
       </Section>
 
       <Section title="Planning horizon and eligibility">
+        {evaluator && <p className="mb-2 text-sm text-port-text-secondary">The default dates replay the synthetic fixture’s original planning window.</p>}
         <p className="mb-3 text-sm text-port-text-secondary">Times are entered in your local zone ({localTimeZone()}) and submitted as explicit UTC timestamps.</p>
         <div className="grid min-w-0 gap-4 sm:grid-cols-2"><label className="min-w-0 text-sm">Starts at<input required type="datetime-local" value={startsAt} disabled={eligibilityLoading || optimizationLoading} onChange={(event) => { setStartsAt(event.target.value); invalidateEligibility() }} className="mt-1 block min-h-11 w-full min-w-0 rounded border border-port-border bg-port-secondary px-3 text-white focus-visible:outline-2 disabled:opacity-60" /></label><label className="min-w-0 text-sm">Ends at<input required type="datetime-local" value={endsAt} disabled={eligibilityLoading || optimizationLoading} onChange={(event) => { setEndsAt(event.target.value); invalidateEligibility() }} className="mt-1 block min-h-11 w-full min-w-0 rounded border border-port-border bg-port-secondary px-3 text-white focus-visible:outline-2 disabled:opacity-60" /></label></div>
         <p aria-live="polite" className={`mt-2 text-sm ${horizonError ? 'text-port-warning' : 'text-port-muted'}`}>{horizonError ?? 'Horizon is within the seven-day API limit.'}</p>
@@ -267,12 +288,12 @@ export function OptimizationWorkspace() {
       {eligibility && <Section title="Solver configuration">
         <p className="mb-3 text-sm text-port-text-secondary">Soft-deadline optimization is disabled. The API objective is fixed to minimize unassigned eligible jobs.</p>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <label className="text-sm">Solver time budget (seconds)<input type="number" min="0.001" max="5" step="0.1" value={seconds} disabled={optimizationLoading} onChange={(event) => setSeconds(event.target.value)} className="mt-1 block min-h-11 w-full rounded border border-port-border bg-port-secondary px-3 text-white focus-visible:outline-2 disabled:opacity-60" /></label>
+          <label className="text-sm">Solver time budget (seconds)<input type="number" min="0.001" max="5" step="0.1" value={seconds} disabled={optimizationLoading || evaluator} onChange={(event) => setSeconds(event.target.value)} className="mt-1 block min-h-11 w-full rounded border border-port-border bg-port-secondary px-3 text-white focus-visible:outline-2 disabled:opacity-60" /></label>
           <label className="text-sm">Maximum jobs<input type="number" min="1" max="32" step="1" value={maxJobs} disabled={optimizationLoading} onChange={(event) => setMaxJobs(event.target.value)} className="mt-1 block min-h-11 w-full rounded border border-port-border bg-port-secondary px-3 text-white focus-visible:outline-2 disabled:opacity-60" /></label>
           <label className="text-sm">Random seed<input type="number" min="0" max="2147483647" step="1" value={seed} disabled={optimizationLoading} onChange={(event) => setSeed(event.target.value)} className="mt-1 block min-h-11 w-full rounded border border-port-border bg-port-secondary px-3 text-white focus-visible:outline-2 disabled:opacity-60" /></label>
-          <label className="text-sm">Search workers<input type="number" min="1" max="8" step="1" value={workers} disabled={optimizationLoading} onChange={(event) => setWorkers(event.target.value)} className="mt-1 block min-h-11 w-full rounded border border-port-border bg-port-secondary px-3 text-white focus-visible:outline-2 disabled:opacity-60" /></label>
+          <label className="text-sm">Search workers<input type="number" min="1" max="8" step="1" value={workers} disabled={optimizationLoading || evaluator} onChange={(event) => setWorkers(event.target.value)} className="mt-1 block min-h-11 w-full rounded border border-port-border bg-port-secondary px-3 text-white focus-visible:outline-2 disabled:opacity-60" /></label>
         </div>
-        <p className="mt-3 text-xs text-port-muted">Maximum 5 seconds; defaults are 2 seconds, seed 0, one worker. Backend validation is authoritative.</p>
+        <p className="mt-3 text-xs text-port-muted">{evaluator ? 'Academic proposals use one worker and a two-second budget.' : 'Maximum 5 seconds. Defaults are 2 seconds, seed 0, and one worker.'}</p>
         <button type="button" onClick={() => void runOptimization()} disabled={optimizationLoading || proposalIds.length === 0 || proposalIds.length > 32} className="mt-4 min-h-11 rounded bg-port-teal px-4 font-semibold text-port-bg disabled:opacity-50 focus-visible:outline-2">{optimizationLoading ? 'Requesting proposal…' : 'Request optimization proposal'}</button>
         {optimizationLoading && <p role="status" aria-live="polite" className="mt-3 text-sm">Optimization request submitted. The request is not automatically retried.</p>}
         {optimizationError && <div role="alert" className="mt-3 rounded border border-port-critical p-3 text-sm"><p>{optimizationError}</p><button type="button" disabled={optimizationLoading} className="mt-2 rounded border border-port-border px-3 py-2 focus-visible:outline-2" onClick={() => void runOptimization()}>Retry manually</button></div>}

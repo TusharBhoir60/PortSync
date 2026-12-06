@@ -101,6 +101,7 @@ describe('resource-state WebSocket integration', () => {
     cleanup()
     clearAccessToken()
     vi.unstubAllGlobals()
+    vi.unstubAllEnvs()
     vi.restoreAllMocks()
   })
 
@@ -109,6 +110,32 @@ describe('resource-state WebSocket integration', () => {
       .toBe('wss://port-sync-three.vercel.app/api/ws/resource-state')
     expect(buildResourceStateWebSocketUrl('https://api.example.test/api', 'http://localhost/'))
       .toBe('wss://api.example.test/api/ws/resource-state')
+  })
+
+  it('uses authenticated direct WSS independently of the Vercel REST rewrite', async () => {
+    const direct = 'wss://portsync-i193.onrender.com/api/ws/resource-state'
+    vi.stubEnv('VITE_RESOURCE_WS_URL', direct)
+    render(<StreamHarness resourceSnapshot={snapshot(page())} />)
+    const socket = await connectFirstSocket()
+    expect(socket.url).toBe(direct)
+    for (const invalid of [direct.replace('wss:', 'ws:'), direct + '?token=no', direct + '/other']) {
+      vi.stubEnv('VITE_RESOURCE_WS_URL', invalid)
+      expect(() => buildResourceStateWebSocketUrl()).toThrow()
+    }
+  })
+
+  it('refreshes evaluator records through REST without opening a production socket', async () => {
+    vi.stubEnv('VITE_RESOURCE_WS_URL', 'wss://account.example.test/api/ws/resource-state')
+    setAccessToken('demo-test-token', true)
+    const data = snapshot(page())
+    render(<StreamHarness resourceSnapshot={data} showMap />)
+    expect(await screen.findByText('Resource events: Snapshot only')).toBeInTheDocument()
+    expect(screen.getByText(/mapped to synthetic resource records/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Select TRUCK-01' }))
+    expect(screen.getByText(/belongs to the synthetic academic fixture/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh map resource snapshot' }))
+    expect(data.refetch).toHaveBeenCalledOnce()
+    expect(FakeWebSocket.instances).toHaveLength(0)
   })
 
   it('authenticates with the stored bearer token in the first frame and becomes live after REST load', async () => {

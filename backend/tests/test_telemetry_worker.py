@@ -25,8 +25,9 @@ class FakeClient:
     def username_pw_set(self, username, password):
         self.credentials = (username, password)
 
-    def tls_set(self):
+    def tls_set(self, *, ca_certs):
         self.tls_enabled = True
+        self.ca_certs = ca_certs
 
     def reconnect_delay_set(self, **kwargs):
         self.reconnect_delays = kwargs
@@ -86,7 +87,7 @@ def setup_worker(monkeypatch, *, commit_error=False, ingest_result="accepted", i
 
     monkeypatch.setattr(worker.mqtt, "Client", make_client)
     monkeypatch.setattr(worker, "get_settings", lambda: SimpleNamespace(
-        mqtt_username=None, mqtt_password=None, mqtt_tls=True,
+        mqtt_username=None, mqtt_password=None, mqtt_tls=True, mqtt_ca_file="/etc/secrets/mqtt-ca.pem",
     ))
     monkeypatch.setattr(
         worker,
@@ -131,6 +132,7 @@ def test_worker_uses_manual_ack_and_persistent_mqtt_session(monkeypatch):
     assert client.options["clean_session"] is False
     assert client.options["client_id"] == "portsync-telemetry-ingest"
     assert client.tls_enabled is True
+    assert client.ca_certs == "/etc/secrets/mqtt-ca.pem"
 
 
 def test_worker_subscribes_only_documented_topics_at_qos_one(monkeypatch):

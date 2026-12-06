@@ -7,6 +7,7 @@ import json
 from psycopg.types.range import Range
 from sqlalchemy import func, select, text
 
+from app.core.config import get_settings
 from app.core.database import get_session_factory, require_academic_database
 from app.core.events import record_event
 from app.models import (
@@ -14,7 +15,7 @@ from app.models import (
     Resource, ResourceAvailabilityWindow, ResourceCapability, User, Vessel, VesselVisit, YardSlot,
 )
 from app.scheduling.academic_policy import (
-    ACADEMIC_BAYS, ACADEMIC_OPERATION, ACADEMIC_ROLE, ACADEMIC_SECONDS, ACADEMIC_SOURCE,
+    ACADEMIC_BAYS, ACADEMIC_OPERATION, ACADEMIC_ROLE, ACADEMIC_SECONDS, ACADEMIC_SOURCE, EVALUATOR_FIXTURE_EMAIL,
 )
 
 PERIOD = timedelta(days=7)
@@ -98,6 +99,17 @@ def _apply(db, refresh):
     if latest and not refresh:
         return latest.details
     start = db.scalar(select(func.clock_timestamp())).replace(microsecond=0)
+    if get_settings().evaluator_access:
+        if refresh:
+            raise ValueError("The evaluator replays its original planning window")
+        roots = (User, Event, Vessel, Container, Resource, YardSlot)
+        if any(db.scalar(select(model.id).limit(1)) is not None for model in roots):
+            raise ValueError("Evaluator fixture initialization requires a fresh academic database")
+        # The scheduling foreign keys require an author. This synthetic identity cannot sign in.
+        author = _insert(db, User(name="Synthetic academic fixture", email=EVALUATOR_FIXTURE_EMAIL,
+                                  password_hash="!", role=None, active=False, account_status="DISABLED"))
+        capability, jobs = _dataset(db, start, author, author)
+        return _period(db, start, capability, author, 1, jobs)
     admin = _account(db, "ADMIN")
     if refresh:
         if latest is None or start < datetime.fromisoformat(latest.details["ends_at"]):

@@ -5,7 +5,7 @@ from threading import Lock
 from fastapi import APIRouter, Depends, HTTPException, Response
 from sqlalchemy.exc import SQLAlchemyError
 
-from app.api.dependencies import require_roles
+from app.api.dependencies import EVALUATOR_ROLE, require_roles
 from app.core.config import get_settings
 from app.models import User
 from app.scheduling.optimization_api import (
@@ -27,12 +27,17 @@ _optimization_admission_lock = Lock()
 def request_optimization_proposal(
     payload: OptimizationApiRequest,
     http_response: Response,
-    _actor: User = Depends(require_roles("PORT_OPERATOR")),
+    _actor: User = Depends(require_roles("PORT_OPERATOR", EVALUATOR_ROLE)),
 ) -> OptimizationApiResponse:
     """Return a validated, non-persistent CP-SAT proposal."""
 
     if get_settings().academic_demo and payload.schema_version == "1.0":
         raise HTTPException(status_code=422, detail="Academic proposals require schema version 1.1 for duration provenance")
+    if _actor.role == EVALUATOR_ROLE and (
+        payload.solver_configuration.num_search_workers != 1
+        or payload.solver_configuration.max_time_seconds > 2
+    ):
+        raise HTTPException(422, "Evaluator proposals use one worker and at most two seconds")
     handler_started = time.perf_counter()
     if not _optimization_admission_lock.acquire(blocking=False):
         raise HTTPException(
@@ -48,7 +53,7 @@ def request_optimization_proposal(
     try:
         try:
             response = create_optimization_response(payload)
-            if response._approval:
+            if response._approval and _actor.role != EVALUATOR_ROLE:
                 http_response.headers["X-Academic-Proposal"] = response._approval
             request_elapsed_ms = (time.perf_counter() - handler_started) * 1000
             metadata = response.solver_metadata.model_copy(

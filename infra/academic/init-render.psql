@@ -1,0 +1,24 @@
+-- Run once through psql as the initial owner of a new evaluator-only Render instance.
+\set ON_ERROR_STOP on
+BEGIN;
+DO $$
+BEGIN
+    IF current_database() <> 'portsync_academic' OR current_user <> 'evaluator_owner' THEN
+        RAISE EXCEPTION 'Expected the new evaluator database and its bootstrap owner';
+    END IF;
+    IF EXISTS (SELECT FROM pg_database WHERE datname = current_database()
+               AND shobj_description(oid, 'pg_database') IS NOT NULL)
+       OR EXISTS (SELECT FROM pg_roles WHERE rolname = 'academic_app')
+       OR EXISTS (SELECT FROM information_schema.tables WHERE table_schema = 'public') THEN
+        RAISE EXCEPTION 'Expected an empty, unmarked academic database and a fresh application role';
+    END IF;
+END $$;
+\prompt 'New evaluator instance UUID: ' instance
+SELECT 'portsync-academic:' || :'instance'::uuid AS marker \gset
+CREATE ROLE academic_app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT;
+\password academic_app
+CREATE EXTENSION IF NOT EXISTS btree_gist;
+GRANT USAGE, CREATE ON SCHEMA public TO academic_app;
+GRANT CONNECT ON DATABASE portsync_academic TO academic_app;
+COMMENT ON DATABASE portsync_academic IS :'marker';
+COMMIT;

@@ -273,7 +273,7 @@ def create_optimization_response(request: OptimizationApiRequest) -> Optimizatio
         problem = build_validated_optimization_problem(db, eligibility_request)
         _validate_snapshot_size(problem, config)
         state = None
-        if get_settings().academic_demo and len(request.job_ids) == 1 and request.schema_version == "1.1":
+        if get_settings().academic_demo and not get_settings().evaluator_access and len(request.job_ids) == 1 and request.schema_version == "1.1":
             check_identity(db)
             state = snapshot(db, problem)
 

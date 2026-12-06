@@ -54,7 +54,7 @@ def build_client() -> mqtt.Client:
         password = settings.mqtt_password.get_secret_value() if settings.mqtt_password else None
         client.username_pw_set(settings.mqtt_username, password)
     if settings.mqtt_tls:
-        client.tls_set()
+        client.tls_set(ca_certs=settings.mqtt_ca_file)
     client.reconnect_delay_set(min_delay=1, max_delay=60)
 
     def on_connect(
